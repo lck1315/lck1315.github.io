@@ -719,7 +719,7 @@ function updateHitBall() {
 // ═══════════════════════════════════════════
 // 2-D. 카메라 연출 시스템
 // ═══════════════════════════════════════════
-const CAM_DEFAULT = { x: 0.2, y: 1.5, z: 2.8, lx: 0, ly: 1.0, lz: -18.5 };
+const CAM_DEFAULT = { x: 0, y: 1.8, z: 4.0, lx: 0, ly: 1.0, lz: -18.5 };
 const camAnim = { active: false, time: 0, dur: 0, type: '' };
 function startCamAnim(type, dur) {
     camAnim.active = true; camAnim.time = 0; camAnim.dur = dur || 90; camAnim.type = type;
