@@ -6,9 +6,9 @@
 <title>DODO Baseball | 3D 프로야구</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Oswald:wght@500;700;900&display=swap" rel="stylesheet">
 <!-- Three.js 로드 -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r136/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
 <!-- 외부 3D 모델(GLTF/GLB) 로더 -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.136.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.0/examples/js/loaders/GLTFLoader.js"></script>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Noto Sans KR',sans-serif}
@@ -799,7 +799,6 @@ function updateRunner() {
 // 3. 2D 오버레이 캔버스 (UI, 커서 등)
 // ═══════════════════════════════════════════
 const C = document.getElementById('gc'), X = C.getContext('2d');
-const dC = document.getElementById('dc'), dX = dC.getContext('2d');
 let W, H;
 function resize() {
     W = C.width = window.innerWidth;
