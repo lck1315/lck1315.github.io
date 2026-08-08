@@ -508,13 +508,13 @@ const batMat = new THREE.MeshPhysicalMaterial({color: 0x8B4513, roughness: 0.4, 
 const batGroup = new THREE.Group();
 batGroup.position.set(0, -0.45, 0); // 오른손 정중앙
 
-// 배트의 위쪽(배럴)은 굵게, 아래쪽(손잡이)은 얇게 수정
-const bat = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.025, 0.9, 16), batMat);
-bat.position.set(0, 0.45, 0); // 배트 기둥을 위로 올려 0,0,0이 손잡이가 되게 함
+// 배트의 위쪽(배럴)은 굵게, 아래쪽(손잡이)은 얇게 몽둥이처럼 수정
+const bat = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.05, 1.4, 16), batMat);
+bat.position.set(0, 0.6, 0); // 배트 기둥을 위로 올려 0,0,0이 손잡이가 되게 함
 batGroup.add(bat);
 
 // 배트 손잡이 끝(노브) 추가
-const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16), new THREE.MeshPhysicalMaterial({color: 0x111111}));
+const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 16), new THREE.MeshPhysicalMaterial({color: 0x111111}));
 knob.position.set(0, 0, 0);
 batGroup.add(knob);
 
@@ -897,78 +897,40 @@ function update3DAnimations() {
     const waggle = Math.sin(now * 0.008) * 0.1; // 배트 흔들기 (대기 자세)
 
     if (G.ba === 'ready') {
-        batter.pelvis.position.y = 0.92 + breath;
-        batter.pelvis.position.x = 0.1; // 무게중심 살짝 뒤로
-        batter.lLeg.rotation.x = -0.1; batter.rLeg.rotation.x = -0.3;
-        batter.lLeg.knee.rotation.x = 0.2; batter.rLeg.knee.rotation.x = 0.6;
+        batter.pelvis.position.y = 0.9 + breath;
+        batter.pelvis.position.x = 0; 
+        batter.lLeg.rotation.x = 0; batter.rLeg.rotation.x = 0;
+        batter.lLeg.knee.rotation.x = 0; batter.rLeg.knee.rotation.x = 0;
         
-        batter.pelvis.rotation.y = -0.2; // 골반 살짝 닫음
-        batter.torso.rotation.y = -Math.PI / 3; // 상체 더 꼬임
-        batter.torso.rotation.z = 0.1;
-        batter.torso.rotation.x = 0.15; // 홈플레이트 쪽으로 살짝 숙임
+        batter.pelvis.rotation.y = 0; 
+        batter.torso.rotation.y = -Math.PI / 2; // 투수 쪽을 완전히 측면으로 바라봄
+        batter.torso.rotation.z = 0;
+        batter.torso.rotation.x = 0; 
         
-        // 배트 쥔 양손 (귀 옆에서 대기)
-        batter.rArm.rotation.set(-1.0, 0.2, 0.6);
-        batter.rArm.elbow.rotation.set(-2.2 + waggle, 0, 0);
-        
-        // 두 손으로 잡는 느낌을 위해 왼손을 오른손 쪽으로 밀착
-        batter.lArm.rotation.set(-1.0, 0.6, 0.2);
-        batter.lArm.elbow.rotation.set(-2.2 + waggle, 0, 0);
+        // 배트 쥔 양손 (카툰식 단순화: 어깨 위로 가볍게 듦)
+        batter.rArm.rotation.set(-0.5, 0, 0.5);
+        batter.rArm.elbow.rotation.set(-2.0, 0, 0);
+        batter.lArm.rotation.set(-0.5, 0, 0.5);
+        batter.lArm.elbow.rotation.set(-2.0, 0, 0);
 
-        if(batter.batGroup) batter.batGroup.rotation.set(Math.PI - 0.2 + waggle*0.5, 0.2, 0.2);
+        if(batter.batGroup) batter.batGroup.rotation.set(Math.PI - 0.2 + waggle, 0, 0.2);
     } else if (G.ba === 'swing') {
-        // 역동적인 스윙을 위한 비선형 보간
-        const t = Math.min(1, G.bf / 25);
-        // t_swing: 타격 순간(0.5)까지 급격히 상승, 이후 천천히 팔로스루
-        const t_swing = t < 0.4 ? Math.pow(t / 0.4, 2) : 1.0 - 0.8 * Math.pow(1 - (t - 0.4) / 0.6, 2);
+        // 스윙 애니메이션: 15프레임 내에 빠르게 팽이처럼 몸통 전체가 회전
+        const t = Math.min(1, G.bf / 15); 
         
-        // 1. 하체 체중 이동 및 회전
-        batter.pelvis.position.x = 0.1 - (0.4 * t_swing); // 앞으로 중심 이동
-        batter.pelvis.rotation.y = -0.2 + (Math.PI * 0.6 * t_swing); // 골반이 투수 쪽으로 완전히 열림
+        // t 값에 따라 비선형적으로 몸통 회전 (빠르게 치고 천천히 멈춤)
+        const rotT = t < 0.5 ? Math.pow(t/0.5, 2) : 1.0 - 0.5 * Math.pow(1 - (t-0.5)/0.5, 2);
+        batter.torso.rotation.y = -Math.PI / 2 + (Math.PI * 1.5 * rotT); 
         
-        // 2. 상체 꼬임 풀림 (골반보다 살짝 늦게 열리며 강한 회전력)
-        const t_torso = t < 0.5 ? Math.pow(t / 0.5, 3) : 1.0 - 0.5 * Math.pow(1 - (t - 0.5) / 0.5, 2);
-        batter.torso.rotation.y = -0.2 + (Math.PI * 0.7 * t_torso);
-        batter.torso.rotation.z = 0.1 * (1 - t_torso);
-        batter.torso.rotation.x = 0.15 - (0.2 * t_torso);
+        // 팔을 앞으로 쭉 뻗으며 수평 스윙
+        batter.rArm.rotation.set(0, 0.5, 0.8);
+        batter.rArm.elbow.rotation.set(-0.2, 0, 0);
+        batter.lArm.rotation.set(0, 0.5, 0.8);
+        batter.lArm.elbow.rotation.set(-0.2, 0, 0);
         
-        // 3. 다리 움직임
-        batter.lLeg.rotation.x = -0.1 - (0.3 * t_swing); // 앞다리 펴지며 버팀
-        batter.lLeg.knee.rotation.x = 0.2 * (1 - t_swing); 
-        batter.rLeg.rotation.x = -0.3 + (0.5 * t_swing); // 뒷다리 꺾임
-        batter.rLeg.knee.rotation.x = 0.6 + (0.4 * t_swing);
-        
-        // 4. 팔과 손목(배트) 스윙 메커니즘
-        // 임팩트 전(t<0.4)에는 손이 몸통에 붙어 나오고 배트 헤드가 뒤에 남음(Lag).
-        // 임팩트(t=0.4)시 팔이 펴지며 배트 헤드가 튀어나옴.
-        const armX = -1.0 + (2.5 * t_torso);
-        const elbowX = -2.2 + (2.0 * t_torso);
-        
-        batter.rArm.rotation.set(armX, 0.2 - (0.4 * t_torso), 0.6 - (1.2 * t_torso));
-        batter.rArm.elbow.rotation.set(elbowX, 0, 0);
-        
-        // 왼손 동기화
-        batter.lArm.rotation.set(armX, 0.6 - (0.8 * t_torso), 0.2 - (0.8 * t_torso));
-        batter.lArm.elbow.rotation.set(elbowX, 0, 0);
-
-        // 손목 롤오버 (배트 각도)
         if(batter.batGroup) {
-            let batX = Math.PI - 0.2;
-            let batY = 0.2;
-            let batZ = 0.2;
-            
-            if (t < 0.4) {
-                // 끌고 나오기 (Lag)
-                batX -= 0.5 * (t / 0.4);
-                batZ += 0.8 * (t / 0.4);
-            } else {
-                // 팔로스루 (Wrist Roll)
-                const ft = (t - 0.4) / 0.6;
-                batX = (Math.PI - 0.7) + (2.0 * ft);
-                batY = 0.2 + (Math.PI * 0.8 * ft);
-                batZ = 1.0 - (1.5 * ft);
-            }
-            batter.batGroup.rotation.set(batX, batY, batZ);
+            // 배트는 몸통과 함께 돌며 수평으로 휘둘러짐
+            batter.batGroup.rotation.set(Math.PI/2, 0.5, 0);
         }
     }
 
@@ -1035,7 +997,7 @@ function loop() {
     else if (G.pa === 'throw') { G.pf += 0.4; if (G.pf > 6) { G.pa = 'follow'; G.pf = 0; } }
     else if (G.pa === 'follow') { G.pf += 0.1; if (G.pf > 3) { G.pa = 'idle'; G.pf = 0; } }
     
-    if (G.ba === 'swing') { G.bf += 0.5; if (G.bf > 30) { if(!runner.active) { G.ba = 'ready'; G.bf = 0; } } }
+    if (G.ba === 'swing') { G.bf += 0.5; if (G.bf > 15) { if(!runner.active) { G.ba = 'ready'; G.bf = 0; } } }
     
     update3DAnimations();
     updateParticles();
