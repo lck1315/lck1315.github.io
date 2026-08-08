@@ -125,28 +125,23 @@ canvas{display:block;position:absolute;top:0;left:0}
           🎁 선수 뽑기 (100 코인)
       </button>
   </div>
-  <div id="role-badge">🎮 현재 플레이어: 투수</div>
+  <div id="role-badge">🎮 플레이어: 타자</div>
   <div id="help-panel">
     <h3>⚾ 플레이 방법</h3>
     <ol>
-      <li><b>[투수]</b> 하단 메뉴에서 구종을 선택하고, 스트라이크 존을 터치하여 투구 위치를 지정하세요.</li>
-      <li><b>[타자]</b> 화면을 터치/드래그하여 배트를 움직이고, 타이밍에 맞춰 다시 화면을 탭하여 스윙하세요!</li>
-      <li>원형 커서가 축소될 때 <b>초록색 영역</b>에 맞춰 정확히 맞추는 것이 핵심입니다.</li>
+      <li>투수가 공을 던지면 타이밍에 맞춰 화면을 클릭/터치하세요.</li>
+      <li>완벽한 타이밍에 맞출수록 장타(홈런) 확률이 올라갑니다.</li>
+      <li>3아웃이 되면 게임이 종료됩니다! 최고 기록에 도전하세요.</li>
     </ol>
   </div>
   <div id="scoreboard">
-    <div class="sb-t aw"><div class="sb-logo al">A</div><div><div class="sb-nm">STARS</div><div class="sb-sc" id="sa">0</div></div></div>
-    <div class="sb-m"><div class="sb-in" id="si">1회초</div><div class="sb-bso"><div class="bso-g"><span class="bso-l">B</span><div class="bso-d" id="b1"></div><div class="bso-d" id="b2"></div><div class="bso-d" id="b3"></div></div><div class="bso-g"><span class="bso-l">S</span><div class="bso-d" id="s1"></div><div class="bso-d" id="s2"></div></div><div class="bso-g"><span class="bso-l">O</span><div class="bso-d" id="o1"></div><div class="bso-d" id="o2"></div></div></div></div>
-    <div class="sb-t hm"><div><div class="sb-nm">DODO</div><div class="sb-sc" id="sh">0</div></div><div class="sb-logo hl">D</div></div>
-  </div>
-  <div id="info-panel"><div class="ip-l">PITCHER</div><div class="ip-nm" id="pn">DODO 에이스</div><div class="ip-sp"><span id="ps">0</span><span>km/h</span></div><div class="ip-tp" id="pt">-</div><div class="ip-st"><span>투구: <b id="pc">0</b></span><span>K: <b id="pk">0</b></span></div></div>
-  <div id="dmap"><canvas id="dc" width="80" height="80"></canvas></div>
-  <div id="psel" style="display:none">
-    <button class="pb" data-p="4seam"><div class="pb-n">4SEAM</div><div class="pb-s">145-155</div></button>
-    <button class="pb" data-p="slider"><div class="pb-n">SLIDER</div><div class="pb-s">132-140</div></button>
-    <button class="pb" data-p="curve"><div class="pb-n">CURVE</div><div class="pb-s">118-128</div></button>
-    <button class="pb" data-p="change"><div class="pb-n">CHANGE</div><div class="pb-s">128-136</div></button>
-    <button class="pb" data-p="cutter"><div class="pb-n">CUTTER</div><div class="pb-s">138-145</div></button>
+    <div class="sb-t aw"><div class="sb-logo al">D</div><div><div class="sb-nm">DODO</div><div class="sb-sc" id="sa">0</div></div></div>
+    <div class="sb-m">
+      <div class="sb-in" id="si">SCORE</div>
+      <div class="sb-bso">
+        <div class="bso-g"><span class="bso-l">O</span><div class="bso-d" id="o1"></div><div class="bso-d" id="o2"></div><div class="bso-d" id="o3"></div></div>
+      </div>
+    </div>
   </div>
   <div id="gd"></div>
   <div id="sdsp"><div class="sd-v"><span id="sv">0</span><span class="sd-u">km/h</span></div><div class="sd-tp" id="st"></div></div>
@@ -343,8 +338,8 @@ const backscreen = new THREE.Mesh(backscreenGeo, backscreenMat);
 backscreen.position.set(0, 10, -95);
 scene.add(backscreen);
 
-// 진짜 사람 같은 관중 (InstancedMesh 사용)
-const spectatorGeo = new THREE.BoxGeometry(0.8, 1.2, 0.8); 
+// 진짜 사람 같은 관중을 카툰 스타일로 변경 (InstancedMesh)
+const spectatorGeo = new THREE.CapsuleGeometry(0.35, 0.5, 4, 16); 
 const spectatorMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const crowdMesh = new THREE.InstancedMesh(spectatorGeo, spectatorMat, 4000);
 
@@ -370,7 +365,7 @@ for (let i = 0; i < 4000; i++) {
 scene.add(crowdMesh);
 
 // ═══════════════════════════════════════════
-// 2. 3D 캐릭터 빌더 (다관절 사람 형태)
+// 2. 3D 캐릭터 빌더 (카툰 스타일: 큰 머리, 둥근 몸체)
 // ═══════════════════════════════════════════
 function createHuman(isAway) {
     const group = new THREE.Group();
@@ -384,90 +379,78 @@ function createHuman(isAway) {
     const skinC = isAway ? 0xf5c69a : charData.skin;
     const pantsC = isAway ? 0xe2e8f0 : charData.pants;
     
-    const mat = new THREE.MeshPhysicalMaterial({ color: uniColor, roughness: 0.8, metalness: 0.1 }); // 유니폼(천)
-    const skinMat = new THREE.MeshPhysicalMaterial({ color: skinC, roughness: 0.4, metalness: 0.0, clearcoat: 0.1 }); // 피부
-    const pantsMat = new THREE.MeshPhysicalMaterial({ color: pantsC, roughness: 0.9, metalness: 0.0 }); // 바지
-    const shoeMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.5, metalness: 0.2 }); // 야구화
-    const helmetMat = new THREE.MeshPhysicalMaterial({ color: uniColor, roughness: 0.2, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.1 }); // 헬멧
+    const mat = new THREE.MeshPhysicalMaterial({ color: uniColor, roughness: 0.8, metalness: 0.1 }); 
+    const skinMat = new THREE.MeshPhysicalMaterial({ color: skinC, roughness: 0.4, metalness: 0.0, clearcoat: 0.1 });
+    const pantsMat = new THREE.MeshPhysicalMaterial({ color: pantsC, roughness: 0.9, metalness: 0.0 });
+    const shoeMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.5, metalness: 0.2 });
+    const helmetMat = new THREE.MeshPhysicalMaterial({ color: uniColor, roughness: 0.2, metalness: 0.1, clearcoat: 0.8, clearcoatRoughness: 0.1 });
 
     const charScale = isAway ? 1.0 : charData.scale;
     group.scale.set(charScale, charScale, charScale);
 
     // 골반(Root)
     const pelvis = new THREE.Group();
-    pelvis.position.y = 1.05;
+    pelvis.position.y = 0.9;
     group.add(pelvis);
     group.pelvis = pelvis;
 
-    // 벨트 디테일 (사각)
-    const beltMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.6 });
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.32), beltMat);
-    belt.position.y = 0.05;
-    pelvis.add(belt);
-
-    // 상체 (몸통 - Blocky)
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.3), mat);
-    torso.position.y = 0.4;
+    // 상체 (몸통 - Capsule)
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.25, 4, 16), mat);
+    torso.position.y = 0.3;
     torso.castShadow = true;
     pelvis.add(torso);
     group.torso = torso;
 
-    // 목과 머리 (Blocky)
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.15), skinMat);
-    neck.position.y = 0.425;
-    torso.add(neck);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), skinMat);
-    head.position.y = 0.2;
+    // 목은 생략하고 큰 머리 부착
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 32), skinMat);
+    head.position.y = 0.4;
     head.castShadow = true;
-    neck.add(head);
+    torso.add(head);
     group.head = head;
     
-    // 얼굴 이목구비 디테일 (눈, 코)
+    // 둥근 눈 (Cartoon Eyes)
     const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.1, clearcoat: 1.0 });
-    const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat);
-    lEye.position.set(-0.1, 0.05, 0.21);
+    const lEye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), eyeMat);
+    lEye.position.set(-0.1, 0.08, 0.26);
     head.add(lEye);
-    const rEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat);
-    rEye.position.set(0.1, 0.05, 0.21);
+    const rEye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), eyeMat);
+    rEye.position.set(0.1, 0.08, 0.26);
     head.add(rEye);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), skinMat);
-    nose.position.set(0, -0.05, 0.22);
-    head.add(nose);
     
-    // 모자/헬멧 (Blocky)
-    const hat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.15, 0.42), helmetMat);
-    hat.position.y = 0.25;
+    // 모자/헬멧 (둥근 헬멧)
+    const hat = new THREE.Mesh(new THREE.SphereGeometry(0.31, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), helmetMat);
+    hat.position.y = 0.03;
     head.add(hat);
-    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.3), helmetMat);
-    brim.position.set(0, -0.05, 0.35); // 앞쪽을 향함
-    hat.add(brim);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.04, 32), helmetMat);
+    brim.scale.set(1, 1, 1.4);
+    brim.position.set(0, 0.03, 0.15); 
+    head.add(brim);
 
-    // 팔 생성 헬퍼 (로블록스 R15 스타일: UpperArm + LowerArm + Hand, Blocky)
+    // 팔 (얇은 둥근 캡슐 형태)
     function createArm(isLeft) {
         const armPivot = new THREE.Group();
-        armPivot.position.set(isLeft ? -0.4 : 0.4, 0.3, 0); // 어깨 위치
+        armPivot.position.set(isLeft ? -0.28 : 0.28, 0.2, 0); 
         
-        // 상완 (UpperArm)
-        const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.35, 0.2), skinMat);
-        upperArm.position.y = -0.175;
+        // 상완
+        const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.2, 4, 12), mat);
+        upperArm.position.y = -0.15;
         upperArm.castShadow = true;
         armPivot.add(upperArm);
         
-        // 팔꿈치 관절 Pivot (보이지 않음)
         const elbow = new THREE.Group();
-        elbow.position.y = -0.35;
+        elbow.position.y = -0.3;
         armPivot.add(elbow);
         armPivot.elbow = elbow;
         
-        // 하완 (LowerArm)
-        const foreArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.35, 0.2), skinMat);
-        foreArm.position.y = -0.175;
+        // 하완
+        const foreArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.2, 4, 12), skinMat);
+        foreArm.position.y = -0.15;
         foreArm.castShadow = true;
         elbow.add(foreArm);
         
-        // 손 (Hand)
-        const hand = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), skinMat);
-        hand.position.y = -0.45;
+        // 손 (둥글게)
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 16), skinMat);
+        hand.position.y = -0.3;
         elbow.add(hand);
         
         return armPivot;
@@ -475,32 +458,32 @@ function createHuman(isAway) {
     const lArm = createArm(true); torso.add(lArm); group.lArm = lArm;
     const rArm = createArm(false); torso.add(rArm); group.rArm = rArm;
 
-    // 다리 생성 헬퍼 (로블록스 R15 스타일: Thigh + Calf + Foot, Blocky)
+    // 다리 (둥근 캡슐 형태)
     function createLeg(isLeft) {
         const legPivot = new THREE.Group();
-        legPivot.position.set(isLeft ? -0.15 : 0.15, 0, 0); // 골반 아래
+        legPivot.position.set(isLeft ? -0.12 : 0.12, 0.0, 0); 
         
-        // 허벅지 (Thigh)
-        const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.28), pantsMat);
-        thigh.position.y = -0.225;
+        // 허벅지
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.25, 4, 12), pantsMat);
+        thigh.position.y = -0.18;
         thigh.castShadow = true;
         legPivot.add(thigh);
         
-        // 무릎 관절 Pivot (보이지 않음)
         const knee = new THREE.Group();
-        knee.position.y = -0.45;
+        knee.position.y = -0.38;
         legPivot.add(knee);
         legPivot.knee = knee;
         
-        // 종아리 (Calf)
-        const calf = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.28), pantsMat);
-        calf.position.y = -0.225;
+        // 종아리
+        const calf = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.25, 4, 12), pantsMat);
+        calf.position.y = -0.18;
         calf.castShadow = true;
         knee.add(calf);
         
-        // 신발 (Foot)
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.35), shoeMat);
-        shoe.position.set(0, -0.525, 0.05);
+        // 신발 (귀여운 둥근 알약 형태)
+        const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.15, 4, 16), shoeMat);
+        shoe.rotation.x = Math.PI / 2;
+        shoe.position.set(0, -0.4, 0.08);
         knee.add(shoe);
         
         return legPivot;
@@ -840,14 +823,13 @@ const PD = {
 };
 
 const G = {
-  ph: 'INIT', inn: 1, hf: 'top',
-  as: 0, hs: 0, str: 0, bal: 0, out: 0,
-  bs: [0, 0, 0], tk: 0, cnt: 0, bi: 0,
-  sp: null, aim: { x: 0, y: 0 }, ts: 0, ls: 0,
+  ph: 'INIT', score: 0, str: 0, out: 0,
+  tk: 0, cnt: 0, bi: 0,
+  sp: null, ls: 0,
   bl: { a: false, t: 0, st: 0, dur: 0, sx: 0, sy: 0, sz: 0, ex: 0, ey: 0, ez: 0, p: null },
   bc: { x: 0, y: 0, v: false },
   pa: 'idle', pf: 0, ba: 'ready', bf: 0,
-  tgs: 120, shk: 0
+  shk: 0
 };
 
 // 스트라이크 존 크기 (화면 높이 비례)
@@ -1031,7 +1013,7 @@ function renderOverlay() {
     X.clearRect(0, 0, W, H);
     
     // 스트라이크 존
-    if (['PITCH_AIM', 'BAT_WAIT', 'BAT_READY', 'BALL_FLY'].includes(G.ph)) {
+    if (['BAT_WAIT', 'BAT_READY', 'BALL_FLY'].includes(G.ph)) {
         const z = getZone();
         X.strokeStyle = 'rgba(255,255,255,0.45)'; X.lineWidth = 2;
         X.strokeRect(z.x, z.y, z.w, z.h);
@@ -1041,48 +1023,6 @@ function renderOverlay() {
             X.beginPath(); X.moveTo(z.x, z.y + z.h / 3 * i); X.lineTo(z.x + z.w, z.y + z.h / 3 * i); X.stroke();
         }
     }
-    
-    // 투구 에임
-    if (G.ph === 'PITCH_AIM') {
-        const z = getZone();
-        const ax = z.cx + G.aim.x * z.w / 2, ay = z.cy + G.aim.y * z.h / 2;
-        X.strokeStyle = '#ef4444'; X.lineWidth = 2.5;
-        X.beginPath(); X.arc(ax, ay, 15, 0, Math.PI * 2); X.stroke();
-    }
-    
-    // 타격 커서
-    if (G.bc.v) {
-        const bx = G.bc.x, by = G.bc.y;
-        X.strokeStyle = '#f59e0b'; X.lineWidth = 2.5; X.beginPath(); X.arc(bx, by, 22, 0, Math.PI * 2); X.stroke();
-        X.fillStyle = 'rgba(245,158,11,0.2)'; X.fill();
-    }
-    
-    // 타이밍 링
-    if (G.ph === 'PITCH_TIMING' || G.ph === 'PITCH_WINDUP') {
-        const gx = W * 0.5, gy = H * 0.4;
-        X.strokeStyle = '#22c55e'; X.lineWidth = 3.5; X.beginPath(); X.arc(gx, gy, 32, 0, Math.PI * 2); X.stroke();
-        X.strokeStyle = '#fff'; X.lineWidth = 4; X.beginPath(); X.arc(gx, gy, G.tgs, 0, Math.PI * 2); X.stroke();
-        
-        if (G.ph === 'PITCH_TIMING') {
-            X.fillStyle = '#fff'; X.font = 'bold 16px "Noto Sans KR"'; X.textAlign = 'center'; X.fillText('초록 원에 맞춰 클릭!', gx, gy - G.tgs - 20);
-        } else if (G.ph === 'PITCH_WINDUP') {
-            const d = G.tgs_result;
-            const fbText = d<8 ? 'PERFECT!' : d<25 ? 'GOOD!' : 'BAD...';
-            const fbColor = d<8 ? '#f59e0b' : d<25 ? '#22c55e' : '#ef4444';
-            X.fillStyle = fbColor; X.font = 'bold 24px "Noto Sans KR"'; X.textAlign = 'center'; X.fillText(fbText, gx, gy - 50);
-        }
-    }
-
-    // 미니맵 업데이트
-    dX.clearRect(0,0,80,80);
-    dX.fillStyle='#0d3320';dX.fillRect(0,0,80,80);
-    const ox=40,oy=40,s=22;
-    dX.strokeStyle='rgba(255,255,255,0.35)';dX.lineWidth=1.5;
-    dX.beginPath();dX.moveTo(ox,oy-s);dX.lineTo(ox+s,oy);dX.lineTo(ox,oy+s);dX.lineTo(ox-s,oy);dX.closePath();dX.stroke();
-    [{x:ox+s,y:oy},{x:ox,y:oy-s},{x:ox-s,y:oy}].forEach((b,i)=>{
-        dX.fillStyle=G.bs[i]?'#f59e0b':'#2d3748';
-        dX.fillRect(b.x-4,b.y-4,8,8);
-    });
 }
 
 // ═══════════════════════════════════════════
@@ -1098,8 +1038,6 @@ function loop() {
     
     if (G.ba === 'swing') { G.bf += 0.5; if (G.bf > 30) { if(!runner.active) { G.ba = 'ready'; G.bf = 0; } } }
     
-    if (G.ph === 'PITCH_TIMING') { G.tgs -= 2.2; if (G.tgs < 12) G.tgs = 110; }
-
     update3DAnimations();
     updateParticles();
     updateHitBall();
@@ -1122,12 +1060,8 @@ function loop() {
 // 8. 게임 로직
 // ═══════════════════════════════════════════
 function hud(){
-  document.getElementById('sa').textContent=G.as;document.getElementById('sh').textContent=G.hs;
-  document.getElementById('si').textContent=`${G.inn}회${G.hf==='top'?'초':'말'}`;
-  for(let i=1;i<=3;i++)document.getElementById('b'+i).className='bso-d'+(i<=G.bal?' bon':'');
-  for(let i=1;i<=2;i++)document.getElementById('s'+i).className='bso-d'+(i<=G.str?' son':'');
-  for(let i=1;i<=2;i++)document.getElementById('o'+i).className='bso-d'+(i<=G.out?' oon':'');
-  document.getElementById('pc').textContent=G.cnt;document.getElementById('pk').textContent=G.tk;
+  document.getElementById('sa').textContent=G.score;
+  for(let i=1;i<=3;i++)document.getElementById('o'+i).className='bso-d'+(i<=G.out?' oon':'');
 }
 
 function showR(m,s,spd,c,dur=2200,cb=null){
@@ -1138,44 +1072,37 @@ function showR(m,s,spd,c,dur=2200,cb=null){
 }
 
 function showI(cb){
-  const e=document.getElementById('isc');document.getElementById('ii').textContent=`${G.inn}회 ${G.hf==='top'?'초':'말'}`;
-  const d=G.hf==='top';
-  document.getElementById('im').textContent=d?'🛡️ 수비 (투수)':'⚾ 공격 (타자)';
-  document.getElementById('im').style.color=d?'#ef4444':'#3b82f6';
-  document.getElementById('iv').textContent=d?'상대 타자를 잡아내세요!':'AI 투수를 공략하세요!';
-  document.getElementById('pn').textContent=d?'DODO 에이스':'AI 투수';
-  document.getElementById('role-badge').textContent=d?'🎨 현재 플레이어: 투수':'🎨 현재 플레이어: 타자';
-  document.getElementById('role-badge').style.background=d?'rgba(220,38,38,0.9)':'rgba(37,99,235,0.9)';
+  const e=document.getElementById('isc');document.getElementById('ii').textContent='GAME START';
+  document.getElementById('im').textContent='⚾ 타격 연습';
+  document.getElementById('im').style.color='#3b82f6';
+  document.getElementById('iv').textContent='날아오는 공을 타이밍에 맞춰 타격하세요!';
   e.classList.add('show');setTimeout(()=>{e.classList.remove('show');if(cb)cb();},2000);
 }
 
-function advR(b){let r=0;if(b===4){r=1;for(let i=2;i>=0;i--){if(G.bs[i]){r++;G.bs[i]=0;}}}else{for(let i=2;i>=0;i--){if(G.bs[i]){G.bs[i]=0;if(i+b>=3)r++;else G.bs[i+b]=1;}}if(b<=3)G.bs[b-1]=1;}if(G.hf==='top')G.as+=r;else G.hs+=r;return r;}
+function addScore(pts) {
+  G.score += pts;
+  if(window.addCoins) window.addCoins(pts * 5); // 코인도 획득
+}
 
 function proc(tp){
   let m='',s='',c='#fff',spd=G.ls;
   switch(tp){
-    case'STRIKE':G.str++;m='STRIKE';c='#ef4444';s=`S${G.str}-B${G.bal}`;
+    case'STRIKE':G.str++;m='STRIKE';c='#ef4444';s='';
       SFX.play('mitt'); break;
-    case'BALL':G.bal++;m='BALL';c='#3b82f6';s=`B${G.bal}-S${G.str}`;
-      SFX.play('mitt'); break;
-    case'FOUL':if(G.str<2)G.str++;m='FOUL';c='#94a3b8';s=`S${G.str}-B${G.bal}`;
+    case'FOUL':if(G.str<2)G.str++;m='FOUL';c='#94a3b8';s='';
       SFX.play('hit'); launchHitBall('FOUL');
       spawnParticles(new THREE.Vector3(0, 1, 0), 8, 0xffffff, 3, 30); break;
-    case'HIT':{m='안타!';c='#22c55e';const r=advR(1);s=r>0?`+${r} 득점!`:'출루!';G.shk=2;
+    case'HIT':{m='안타!';c='#22c55e';s='+100 점!';G.shk=2; addScore(100);
       SFX.play('hit'); SFX.play('cheer'); launchHitBall('HIT'); startRunner(1); startCamAnim('hit_watch', 80);
-      if(G.hf==='bottom' && window.addCoins) window.addCoins(10);
       spawnParticles(new THREE.Vector3(0, 1, 0), 15, 0xcd853f, 4, 40); break;}
-    case'DOUBLE':{m='2루타!';c='#3b82f6';const r=advR(2);s=r>0?`+${r} 득점!`:'장타!';G.shk=3;
+    case'DOUBLE':{m='2루타!';c='#3b82f6';s='+200 점!';G.shk=3; addScore(200);
       SFX.play('hit'); SFX.play('cheer'); launchHitBall('DOUBLE'); startRunner(2); startCamAnim('hit_watch', 90);
-      if(G.hf==='bottom' && window.addCoins) window.addCoins(20);
       spawnParticles(new THREE.Vector3(0, 1, 0), 20, 0xcd853f, 5, 45); break;}
-    case'TRIPLE':{m='3루타!!';c='#8b5cf6';const r=advR(3);s=r>0?`+${r} 득점!`:'';G.shk=4;
+    case'TRIPLE':{m='3루타!!';c='#8b5cf6';s='+300 점!';G.shk=4; addScore(300);
       SFX.play('hit'); SFX.play('cheer'); launchHitBall('TRIPLE'); startRunner(3); startCamAnim('hit_watch', 100);
-      if(G.hf==='bottom' && window.addCoins) window.addCoins(30);
       spawnParticles(new THREE.Vector3(0, 1, 0), 25, 0x8b5cf6, 6, 50); break;}
-    case'HR':{m='홈런!!!';c='#f59e0b';const r=advR(4);s=`+${r} 득점!!`;G.shk=6;
+    case'HR':{m='홈런!!!';c='#f59e0b';s='+500 점!!';G.shk=6; addScore(500);
       SFX.play('hit'); SFX.play('cheer'); launchHitBall('HR'); startRunner(4); startCamAnim('hr_follow', 120);
-      if(G.hf==='bottom' && window.addCoins) window.addCoins(50);
       // 홈런 불꽃 파티클
       spawnParticles(new THREE.Vector3(0, 1, 0), 40, 0xf59e0b, 8, 60);
       spawnParticles(new THREE.Vector3(0, 1, 0), 20, 0xef4444, 6, 50);
@@ -1189,77 +1116,71 @@ function proc(tp){
       SFX.play('hit'); launchHitBall('GND');
       spawnParticles(new THREE.Vector3(0, 0.2, -2), 12, 0xcd853f, 2, 30); break;
   }
-  if(G.str>=3){G.out++;G.str=0;G.bal=0;G.tk++;m='삼진!';s='STRIKE OUT';c='#ef4444';
+  if(G.str>=3){G.out++;G.str=0;G.tk++;m='삼진!';s='STRIKE OUT';c='#ef4444';
     SFX.play('strikeout'); startCamAnim('strikeout_zoom', 60);}
-  if(G.bal>=4){G.str=0;G.bal=0;m='볼넷';s='WALK';c='#3b82f6';advR(1); startRunner(1);}
-  if(['HIT','DOUBLE','TRIPLE','HR','OUT','FLY','GND'].includes(tp)){G.str=0;G.bal=0;G.bi++;}
+  
+  if(['HIT','DOUBLE','TRIPLE','HR','OUT','FLY','GND'].includes(tp)){G.str=0;G.bi++;}
   hud();
-  showR(m,s,spd,c,2200,()=>{if(G.out>=3){G.out=0;G.str=0;G.bal=0;G.bs=[0,0,0];if(G.hf==='top'){G.hf='bottom';}else{G.inn++;G.hf='top';if(G.inn>9){const e=document.getElementById('gov');let r='DRAW';if(G.hs>G.as){r='DODO WIN! 🏆';document.getElementById('gr').style.color='#f59e0b';}else if(G.hs<G.as){r='DODO LOSE...';document.getElementById('gr').style.color='#94a3b8';}document.getElementById('gr').textContent=r;document.getElementById('gs').textContent=`${G.as} : ${G.hs}`;e.classList.add('show');if(window.submitGameScore) window.submitGameScore('baseball', G.hs);return;}}hud();showI(()=>turn());}else turn();});
+  showR(m,s,spd,c,2200,()=>{
+    if(G.out>=3){
+      const e=document.getElementById('gov');
+      document.getElementById('gr').textContent='GAME OVER';
+      document.getElementById('gr').style.color='#ef4444';
+      document.getElementById('gs').textContent=`SCORE: ${G.score}`;
+      e.classList.add('show');
+      if(window.submitGameScore) window.submitGameScore('baseball', G.score);
+    } else {
+      turn();
+    }
+  });
 }
 
 function turn(){
-  document.getElementById('psel').style.display='none';document.getElementById('gd').textContent='';
-  G.bc.v=false;G.pa='idle';G.pf=0;G.ba='ready';G.bf=0;
-  const gd=document.getElementById('gd'),d=G.hf==='top';
-  if(d){
-    G.ph='PITCH_SELECT';gd.textContent='⚾ 구종을 선택하세요';
-    document.getElementById('psel').style.display='flex';
-  }else{
-    G.ph='BAT_WAIT';gd.textContent='🏏 공이 날아오면 타이밍 맞춰 클릭!';G.bc.v=true;
-    setTimeout(()=>{if(G.ph!=='BAT_WAIT')return;G.ph='BAT_READY';aiP();},1200+Math.random()*1000);
-  }
+  document.getElementById('gd').textContent='';
+  G.pa='idle';G.pf=0;G.ba='ready';G.bf=0;
+  G.ph='BAT_WAIT';document.getElementById('gd').textContent='🏏 탭해서 스윙하세요!';
+  setTimeout(()=>{if(G.ph!=='BAT_WAIT')return;G.ph='BAT_READY';aiP();},1000+Math.random()*1500);
 }
 
-document.querySelectorAll('.pb').forEach(b=>{b.addEventListener('click',()=>{
-  if(G.ph!=='PITCH_SELECT')return;document.querySelectorAll('.pb').forEach(b=>b.classList.remove('act'));b.classList.add('act');
-  G.sp=PD[b.dataset.p];G.ph='PITCH_AIM';document.getElementById('psel').style.display='none';
-  document.getElementById('gd').textContent='🎯 스트라이크 존을 클릭하여 코스 지정';document.getElementById('pt').textContent=G.sp.n;
-});});
-
 C.addEventListener('pointerdown',e=>{
-  if(G.ph==='PITCH_AIM'){
-    const z=getZone();G.aim.x=Math.max(-1.5,Math.min(1.5,(e.clientX-z.cx)/(z.w/2)));G.aim.y=Math.max(-1.5,Math.min(1.5,(e.clientY-z.cy)/(z.h/2)));
-    G.ph='PITCH_TIMING';G.tgs=110;document.getElementById('gd').textContent='⏱️ 초록 원에 맞춰 클릭!';
-  }else if(G.ph==='PITCH_TIMING'){
-    const d=Math.abs(G.tgs-32);G.ts=d<8?1:d<25?0.6:0.2;document.getElementById('gd').textContent='';
-    G.ph='PITCH_WINDUP';
-    G.tgs_result=d;
-    G.cnt++;G.pa='windup';G.pf=0;setTimeout(()=>fire(false),700);
-  }else if(G.ph==='BAT_READY'||G.ph==='BALL_FLY'){
-    if(!G.bl.a)return;G.ba='swing';G.bf=0;
+  if(G.ph==='BAT_READY'||G.ph==='BALL_FLY'){
+    if(!G.bl.a) {
+       // 공이 안 던져졌는데 스윙하면 헛스윙(스트라이크) 처리
+       G.ba='swing';G.bf=0;
+       proc('STRIKE');
+       return;
+    }
+    G.ba='swing';G.bf=0;
     
-    // 로블록스 슈퍼스타 야구 스타일 3D 타이밍 판정
-    // 스트라이크 존의 Z 위치는 0. 공의 Z 위치(ballMesh.position.z)가 0에 가까울수록 완벽한 타이밍
+    // 타이밍 판정
     const ballZ = ballMesh.position.z;
     const distZ = Math.abs(ballZ); // 0이 완벽
+    const inZ = (G.bl.ex > -0.4 && G.bl.ex < 0.4 && G.bl.ey > 0.5 && G.bl.ey < 1.5);
     
-    // X, Y 코스 판정 (스트라이크 존 0.6x0.8 안에 들어왔는지)
-    const inZ = (G.bl.ex > -0.3 && G.bl.ex < 0.3 && G.bl.ey > 0.65 && G.bl.ey < 1.45);
-    
-    G.bl.a=false;G.ph='RESULT';G.bc.v=false;
+    G.bl.a=false;G.ph='RESULT';
     
     let hbMult = 1.0;
-    if (G.hf === 'bottom' && typeof CHARACTERS !== 'undefined' && typeof currentChar !== 'undefined') {
+    if (typeof CHARACTERS !== 'undefined' && typeof currentChar !== 'undefined') {
         const cd = CHARACTERS[currentChar] || CHARACTERS['default'];
         hbMult = cd.hitbox || 1.0;
     }
     
-    if (distZ < 0.4 * hbMult) {
+    if (distZ < 0.8 * hbMult) {
         // 완벽한 타이밍
         if (inZ) {
             const r = Math.random();
-            proc(r < 0.3 ? 'HR' : r < 0.6 ? 'DOUBLE' : r < 0.8 ? 'TRIPLE' : 'HIT');
+            proc(r < 0.4 ? 'HR' : r < 0.7 ? 'DOUBLE' : r < 0.9 ? 'TRIPLE' : 'HIT');
         } else {
             proc('FOUL');
         }
-    } else if (distZ < 1.0) {
+    } else if (distZ < 1.8) {
         // 보통 타이밍
         if (inZ) {
-            proc(Math.random() < 0.3 ? 'FOUL' : Math.random() < 0.7 ? 'HIT' : 'GND');
+            proc(Math.random() < 0.2 ? 'FOUL' : Math.random() < 0.6 ? 'HIT' : Math.random() < 0.8 ? 'GND' : 'FLY');
         } else {
             proc('FOUL');
         }
-    } else if (distZ < 2.0) {
+    } else if (distZ < 3.0) {
         // 나쁜 타이밍
         proc('FOUL');
     } else {
@@ -1268,20 +1189,14 @@ C.addEventListener('pointerdown',e=>{
   }
 });
 
-C.addEventListener('pointermove',e=>{
-  if(G.ph==='PITCH_AIM'){const z=getZone();G.aim.x=(e.clientX-z.cx)/(z.w/2);G.aim.y=(e.clientY-z.cy)/(z.h/2);}
-  if(G.bc.v){G.bc.x=e.clientX;G.bc.y=e.clientY;}
-});
-
 function fire(ai){
   G.ph='BALL_FLY';document.getElementById('gd').textContent='';
-  const p=G.sp,sc=ai?(Math.random()*0.4+0.6):G.ts;
+  const p=G.sp,sc=(Math.random()*0.4+0.6);
   const spd=Math.floor(p.mn+(p.mx-p.mn)*sc);G.ls=spd;
-  document.getElementById('ps').textContent=spd;document.getElementById('pt').textContent=p.n;
   
-  // 3D 상의 스트라이크 존 타겟팅 (x: -0.6 ~ 0.6, y: 0.6 ~ 1.5)
-  const tx = ai ? (Math.random()-0.5)*1.2 : G.aim.x * 0.6;
-  const ty = ai ? 1.05 + (Math.random()-0.5)*0.45 : 1.05 - G.aim.y * 0.45;
+  // 스트라이크 존 타겟팅 (x: -0.5 ~ 0.5, y: 0.8 ~ 1.3)
+  const tx = (Math.random()-0.5)*1.0;
+  const ty = 1.05 + (Math.random()-0.5)*0.5;
   
   G.bl={
       a:true, st:performance.now(), dur:(160/spd)*650, 
@@ -1290,7 +1205,7 @@ function fire(ai){
       p
   };
   G.pa='throw';G.pf=0;
-  const sd=document.getElementById('sdsp');document.getElementById('sv').textContent=spd;document.getElementById('st').textContent=p.n;
+  const sd=document.getElementById('sdsp');document.getElementById('sv').textContent=spd;
   sd.classList.add('show');setTimeout(()=>sd.classList.remove('show'),1800);
 }
 
@@ -1298,15 +1213,8 @@ function aiP(){const ks=Object.keys(PD);G.sp=PD[ks[Math.floor(Math.random()*ks.l
 
 function onArrive(pos){
   if(G.ph==='RESULT')return;
-  // 3D 존 판정
-  const inZ = Math.abs(pos.x) < 0.6 && pos.y > 0.6 && pos.y < 1.5;
-  
-  if(G.hf==='top'){
-    if(Math.random()<(inZ?0.6:0.12)){G.ba='swing';G.bf=0;const ct=inZ?(0.5-G.ts*0.2):0.08;
-      if(Math.random()<ct){const r=Math.random();proc(r<0.04?'HR':r<0.12?'DOUBLE':r<0.28?'HIT':r<0.4?'FOUL':r<0.65?'FLY':'GND');}
-      else proc('STRIKE');
-    }else proc(inZ?'STRIKE':'BALL');
-  }else proc(inZ?'STRIKE':'BALL');
+  // 타자가 스윙하지 않고 공이 지나갔을 때
+  proc('STRIKE');
 }
 
 hud();showI(()=>turn());requestAnimationFrame(loop);
