@@ -1,38 +1,72 @@
 /* Custom dark control-tower styling, animations, and markdown typography */
 
+html {
+  font-size: 16px;
+}
+
+/* Comfortable readable font sizes without distorting rem-based button/icon geometry */
+body {
+  font-size: 15px;
+}
+
+button {
+  white-space: nowrap;
+}
+
+.text-\[10px\] {
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+}
+
+.text-\[11px\] {
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+}
+
+.text-xs {
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+}
+
+.text-sm {
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+}
+
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.5);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(71, 85, 105, 0.6);
+  background: rgba(148, 163, 184, 0.22);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.85);
+  background: rgba(148, 163, 184, 0.42);
 }
 
 /* Tab button states */
 .tab-btn {
   color: #94a3b8;
   background: transparent;
+  border: 1px solid transparent;
 }
 
 .tab-btn:hover {
-  color: #e2e8f0;
-  background: rgba(30, 41, 59, 0.6);
+  color: #f1f5f9;
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .tab-btn.active {
   color: #ffffff;
-  background: rgba(99, 102, 241, 0.22);
-  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 /* Mobile section switcher */
@@ -51,6 +85,13 @@
 @media (max-width: 1023px) {
   .mobile-hidden-section {
     display: none !important;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form focus */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 
@@ -100,8 +141,8 @@
 /* Markdown rendered content */
 .markdown-body {
   color: #e2e8f0;
-  font-size: 0.9rem;
-  line-height: 1.7;
+  font-size: 0.96rem;
+  line-height: 1.75;
 }
 
 .markdown-body h1,
@@ -116,18 +157,18 @@
 }
 
 .markdown-body h1 {
-  font-size: 1.35rem;
+  font-size: 1.45rem;
   border-bottom: 1px solid rgba(51, 65, 85, 0.8);
   padding-bottom: 0.35rem;
 }
 
 .markdown-body h2 {
-  font-size: 1.15rem;
+  font-size: 1.22rem;
   color: #93c5fd;
 }
 
 .markdown-body h3 {
-  font-size: 1rem;
+  font-size: 1.06rem;
   color: #c4b5fd;
 }
 
@@ -212,7 +253,7 @@
   width: 100%;
   border-collapse: collapse;
   margin-bottom: 1rem;
-  font-size: 0.84rem;
+  font-size: 0.9rem;
 }
 
 .markdown-body th,

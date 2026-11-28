@@ -1,31 +1,37 @@
-/* AI Company OS Frontend Controller */
+/* CrewDeck (AI Company OS) — Local Mac Desktop + Firebase Remote Web Controller */
 
-function resolveInitialApiBase() {
-  const params = new URLSearchParams(window.location.search);
-  const queryToken = params.get('token');
-  if (queryToken) {
-    localStorage.setItem('crewdeck_access_token', queryToken.trim());
-  }
-  const queryApi = params.get('api');
-  if (queryApi) {
-    const clean = queryApi.trim().replace(/\/+$/, '');
-    localStorage.setItem('crewdeck_api_base', clean);
-    return clean;
-  }
-  const saved = (localStorage.getItem('crewdeck_api_base') || '').trim().replace(/\/+$/, '');
-  // If running directly from local FastAPI, default to same-origin unless user explicitly set remote
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return '';
-  }
-  return saved;
-}
+(function setupRemoteBackendBridge() {
+  const origFetch = window.fetch.bind(window);
+  window.getCrewDeckBaseUrl = () => (window.__CREWDECK_BACKEND_URL || '').replace(/\/+$/, '');
+  window.getCrewDeckToken = () => window.__CREWDECK_AUTH_TOKEN || '';
+  window.crewdeckApiUrl = (path) => {
+    const base = window.getCrewDeckBaseUrl();
+    const token = window.getCrewDeckToken();
+    let full = path.startsWith('http') ? path : `${base}${path}`;
+    if (token && path.startsWith('/api/')) {
+      full += (full.includes('?') ? '&' : '?') + `token=${encodeURIComponent(token)}`;
+    }
+    return full;
+  };
+  window.fetch = (input, init = {}) => {
+    if (typeof input === 'string' && input.startsWith('/api/')) {
+      const base = window.getCrewDeckBaseUrl();
+      const token = window.getCrewDeckToken();
+      const url = `${base}${input}`;
+      const headers = new Headers(init.headers || {});
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+      return origFetch(url, { ...init, headers });
+    }
+    return origFetch(input, init);
+  };
+})();
 
 const state = {
-  apiBase: resolveInitialApiBase(),
-  accessToken: localStorage.getItem('crewdeck_access_token') || '',
   staff: [],
+  agyModels: [],
   ollamaModels: [],
-  officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, error }
+  globalConfig: { engine: 'agy', agy_model: 'gemini-4-neon-medium', ollama_model: 'gemma4:latest', gemini_model: '' },
+  officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, partial_output, error, used_engine, used_model }
   currentSessionId: null,
   finalReportMarkdown: '',
   isRunning: false,
@@ -34,61 +40,12 @@ const state = {
   wsReconnectTimer: null,
   timerInterval: null,
   modalOutputMarkdown: '',
+  activeOutputRoleId: null,
+  attachedFiles: [], // [{ name, content }]
+  slides: [],
+  currentSlideIndex: 0,
 };
 
-function apiUrl(path) {
-  return `${state.apiBase}${path}`;
-}
-
-function apiUrlWithToken(path) {
-  const base = apiUrl(path);
-  if (!state.accessToken) return base;
-  const sep = base.includes('?') ? '&' : '?';
-  return `${base}${sep}token=${encodeURIComponent(state.accessToken)}`;
-}
-
-async function apiFetch(path, options = {}) {
-  const headers = new Headers(options.headers || {});
-  if (state.accessToken) {
-    headers.set('X-CrewDeck-Token', state.accessToken);
-  }
-  const res = await fetch(apiUrl(path), { ...options, headers });
-  if (res.status === 401) {
-    const entered = window.prompt('🔒 원격 서버 접속 비밀번호(토큰)를 입력하세요:');
-    if (entered !== null && entered.trim()) {
-      state.accessToken = entered.trim();
-      localStorage.setItem('crewdeck_access_token', state.accessToken);
-      headers.set('X-CrewDeck-Token', state.accessToken);
-      if (state.ws) state.ws.close();
-      connectWebSocket();
-      return fetch(apiUrl(path), { ...options, headers });
-    }
-  }
-  return res;
-}
-
-async function autoDiscoverEndpointIfRemote() {
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    return;
-  }
-  // Always check ./endpoint.json on GitHub Pages so newly started tunnel URLs auto-register
-  try {
-    const res = await fetch(`./endpoint.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data.apiBase && typeof data.apiBase === 'string') {
-      const clean = data.apiBase.trim().replace(/\/+$/, '');
-      if (clean && clean !== state.apiBase) {
-        state.apiBase = clean;
-        localStorage.setItem('crewdeck_api_base', clean);
-      }
-    }
-  } catch {
-    // ignore
-  }
-}
-
-// DOM References
 const el = {
   accountBadge: document.getElementById('account-status-badge'),
   accountDot: document.getElementById('account-status-dot'),
@@ -97,31 +54,47 @@ const el = {
   cliDot: document.getElementById('cli-status-dot'),
   cliText: document.getElementById('cli-status-text'),
   btnCliLogin: document.getElementById('btn-cli-login'),
-  btnRemoteConnect: document.getElementById('btn-remote-connect'),
-  modalRemoteConnect: document.getElementById('modal-remote-connect'),
-  btnCloseRemoteModal: document.getElementById('btn-close-remote-modal'),
-  btnTunnelStart: document.getElementById('btn-tunnel-start'),
-  btnTunnelStop: document.getElementById('btn-tunnel-stop'),
-  remoteActiveBox: document.getElementById('remote-active-box'),
-  remoteQrImg: document.getElementById('remote-qr-img'),
-  remoteTunnelUrl: document.getElementById('remote-tunnel-url'),
-  remoteAccessPin: document.getElementById('remote-access-pin'),
-  btnCopyMobileUrl: document.getElementById('btn-copy-mobile-url'),
+  btnCompanyMemory: document.getElementById('btn-company-memory'),
+  btnOpenAutopilot: document.getElementById('btn-open-autopilot'),
+  autopilotBadge: document.getElementById('autopilot-badge'),
+  globalDropOverlay: document.getElementById('global-drop-overlay'),
+  fileDropZone: document.getElementById('file-drop-zone'),
+  modalAutopilot: document.getElementById('modal-autopilot'),
+  btnCloseAutopilot: document.getElementById('btn-close-autopilot'),
+  chkKeepAwake: document.getElementById('chk-keep-awake'),
+  btnToggleQueueRunner: document.getElementById('btn-toggle-queue-runner'),
+  btnClearDoneQueue: document.getElementById('btn-clear-done-queue'),
+  formAddQueue: document.getElementById('form-add-queue'),
+  queueInstructionInput: document.getElementById('queue-instruction-input'),
+  queueDeptSelect: document.getElementById('queue-dept-select'),
+  autopilotQueueList: document.getElementById('autopilot-queue-list'),
+  formAddSchedule: document.getElementById('form-add-schedule'),
+  schedNameInput: document.getElementById('sched-name-input'),
+  schedTypeSelect: document.getElementById('sched-type-select'),
+  schedWeekdaySelect: document.getElementById('sched-weekday-select'),
+  schedTimeInput: document.getElementById('sched-time-input'),
+  schedIntervalInput: document.getElementById('sched-interval-input'),
+  schedDeptSelect: document.getElementById('sched-dept-select'),
+  schedInstructionInput: document.getElementById('sched-instruction-input'),
+  autopilotSchedulesList: document.getElementById('autopilot-schedules-list'),
+  modalCompanyMemory: document.getElementById('modal-company-memory'),
+  formCompanyMemory: document.getElementById('form-company-memory'),
+  btnCloseMemoryModal: document.getElementById('btn-close-memory-modal'),
+  btnCancelMemory: document.getElementById('btn-cancel-memory'),
+  memCompanyName: document.getElementById('mem-company-name'),
+  memProductsContext: document.getElementById('mem-products-context'),
+  memRulesTone: document.getElementById('mem-rules-tone'),
   btnEngineSettings: document.getElementById('btn-engine-settings'),
   modalEngineSettings: document.getElementById('modal-engine-settings'),
   formEngineSettings: document.getElementById('form-engine-settings'),
   btnCloseEngineModal: document.getElementById('btn-close-engine-modal'),
   btnCancelEngine: document.getElementById('btn-cancel-engine'),
   cfgEngine: document.getElementById('cfg-engine'),
-  cfgApiBase: document.getElementById('cfg-api-base'),
-  cfgAccessToken: document.getElementById('cfg-access-token'),
-  cfgTokenStatus: document.getElementById('cfg-token-status'),
+  cfgAgyFields: document.getElementById('cfg-agy-fields'),
+  cfgAgyModel: document.getElementById('cfg-agy-model'),
+  cfgAgyEffort: document.getElementById('cfg-agy-effort'),
+  btnAgyUpdate: document.getElementById('btn-agy-update'),
   cfgGeminiFields: document.getElementById('cfg-gemini-fields'),
-  remoteConnectBanner: document.getElementById('remote-connect-banner'),
-  btnBannerConnect: document.getElementById('btn-banner-connect'),
-  sectionCommand: document.getElementById('section-command'),
-  sectionOffice: document.getElementById('section-office'),
-  sectionReport: document.getElementById('section-report'),
   cfgOllamaFields: document.getElementById('cfg-ollama-fields'),
   cfgApiKey: document.getElementById('cfg-api-key'),
   cfgApiKeyStatus: document.getElementById('cfg-api-key-status'),
@@ -135,6 +108,10 @@ const el = {
   historyCountBadge: document.getElementById('history-count-badge'),
 
   ceoInstruction: document.getElementById('ceo-instruction'),
+  fileInputAttach: document.getElementById('file-input-attach'),
+  btnAttachFiles: document.getElementById('btn-attach-files'),
+  attachedFilesList: document.getElementById('attached-files-list'),
+  chkMeetingMode: document.getElementById('chk-meeting-mode'),
   btnRunProject: document.getElementById('btn-run-project'),
   btnCancelProject: document.getElementById('btn-cancel-project'),
   runBtnIcon: document.getElementById('run-btn-icon'),
@@ -142,12 +119,45 @@ const el = {
   pipelineBanner: document.getElementById('pipeline-banner'),
   pipelineSpinner: document.getElementById('pipeline-spinner'),
   pipelineStageText: document.getElementById('pipeline-stage-text'),
+  qaModelSelect: document.getElementById('qa-model-select'),
+  btnQaClear: document.getElementById('btn-qa-clear'),
+  qaChatMessages: document.getElementById('qa-chat-messages'),
+  qaChatInput: document.getElementById('qa-chat-input'),
+  btnQaSend: document.getElementById('btn-qa-send'),
+  mobTabCommand: document.getElementById('mob-tab-command'),
+  mobTabReport: document.getElementById('mob-tab-report'),
+  sectionCommand: document.getElementById('section-command'),
+  sectionReportCol: document.getElementById('section-report-col'),
 
+  staffCountBadge: document.getElementById('staff-count-badge'),
+  officeActiveCountBadge: document.getElementById('office-active-count-badge'),
+  departmentList: document.getElementById('department-list'),
+  btnCreateDept: document.getElementById('btn-create-dept'),
+  modalDeptBuilder: document.getElementById('modal-dept-builder'),
+  btnCloseDeptModal: document.getElementById('btn-close-dept-modal'),
+  deptChatMessages: document.getElementById('dept-chat-messages'),
+  deptDraftCard: document.getElementById('dept-draft-card'),
+  deptDraftIconInput: document.getElementById('dept-draft-icon-input'),
+  deptDraftNameInput: document.getElementById('dept-draft-name-input'),
+  deptDraftDescInput: document.getElementById('dept-draft-desc-input'),
+  deptDraftStaffList: document.getElementById('dept-draft-staff-list'),
+  btnDeptSaveActivate: document.getElementById('btn-dept-save-activate'),
+  deptChatInput: document.getElementById('dept-chat-input'),
+  btnDeptChatSend: document.getElementById('btn-dept-chat-send'),
+  deptBuilderModel: document.getElementById('dept-builder-model'),
+  deptApplyModelStaff: document.getElementById('dept-apply-model-staff'),
+  deptActiveModelStatus: document.getElementById('dept-active-model-status'),
+  deptActiveModelText: document.getElementById('dept-active-model-text'),
+  selectTeamPreset: document.getElementById('select-team-preset'),
   staffRosterList: document.getElementById('staff-roster-list'),
   btnAddStaff: document.getElementById('btn-add-staff'),
   btnResetStaff: document.getElementById('btn-reset-staff'),
 
   virtualOfficeGrid: document.getElementById('virtual-office-grid'),
+  handoffPlanBoard: document.getElementById('handoff-plan-board'),
+  handoffManagerReview: document.getElementById('handoff-manager-review'),
+  handoffSharedContext: document.getElementById('handoff-shared-context'),
+  handoffRoutesList: document.getElementById('handoff-routes-list'),
   sessionMetaPill: document.getElementById('session-meta-pill'),
   currentSessionId: document.getElementById('current-session-id'),
 
@@ -157,7 +167,31 @@ const el = {
   tabPanelLogs: document.getElementById('tab-panel-logs'),
   reportActions: document.getElementById('report-actions'),
   logActions: document.getElementById('log-actions'),
+  btnSlideReport: document.getElementById('btn-slide-report'),
+  btnMediaStudio: document.getElementById('btn-media-studio'),
+  modalMediaStudio: document.getElementById('modal-media-studio'),
+  btnCloseMediaStudio: document.getElementById('btn-close-media-studio'),
+  mediaStudioLoading: document.getElementById('media-studio-loading'),
+  mediaStudioBody: document.getElementById('media-studio-body'),
+  btnCopyNlmPrompt: document.getElementById('btn-copy-nlm-prompt'),
+  btnOpenNotebookLm: document.getElementById('btn-open-notebooklm'),
+  nlmPromptPreview: document.getElementById('nlm-prompt-preview'),
+  btnGenerateVideo: document.getElementById('btn-generate-video'),
+  btnDownloadVideo: document.getElementById('btn-download-video'),
+  mediaVideoPlayerWrap: document.getElementById('media-video-player-wrap'),
+  mediaVideoPlayer: document.getElementById('media-video-player'),
+  mediaSlidesCount: document.getElementById('media-slides-count'),
+  mediaSlidesGrid: document.getElementById('media-slides-grid'),
+  mediaImagePrompts: document.getElementById('media-image-prompts'),
+  mediaVideoPrompts: document.getElementById('media-video-prompts'),
+  studioFeatureStage: document.getElementById('studio-feature-stage'),
+  btnStudioRegenerate: document.getElementById('btn-studio-regenerate'),
+  btnOpenFolder: document.getElementById('btn-open-folder'),
   btnCopyReport: document.getElementById('btn-copy-report'),
+  btnDownloadPptx: document.getElementById('btn-download-pptx'),
+  btnDownloadDocx: document.getElementById('btn-download-docx'),
+  btnDownloadXlsx: document.getElementById('btn-download-xlsx'),
+  btnDownloadHtml: document.getElementById('btn-download-html'),
   btnDownloadReport: document.getElementById('btn-download-report'),
   btnLoadServerLogs: document.getElementById('btn-load-server-logs'),
   btnDownloadSessionLog: document.getElementById('btn-download-session-log'),
@@ -175,8 +209,20 @@ const el = {
   modalOutputSubtitle: document.getElementById('modal-output-subtitle'),
   modalOutputTask: document.getElementById('modal-output-task'),
   modalOutputBody: document.getElementById('modal-output-body'),
+  btnSlideStaffOutput: document.getElementById('btn-slide-staff-output'),
   btnCopyStaffOutput: document.getElementById('btn-copy-staff-output'),
   btnCloseOutputModal: document.getElementById('btn-close-output-modal'),
+  inputStaffFeedback: document.getElementById('input-staff-feedback'),
+  btnRerunStaff: document.getElementById('btn-rerun-staff'),
+
+  // Slide viewer modal
+  modalSlideViewer: document.getElementById('modal-slide-viewer'),
+  slideDeckTitle: document.getElementById('slide-deck-title'),
+  slideCounter: document.getElementById('slide-counter'),
+  slideBody: document.getElementById('slide-body'),
+  btnCloseSlideModal: document.getElementById('btn-close-slide-modal'),
+  btnSlidePrev: document.getElementById('btn-slide-prev'),
+  btnSlideNext: document.getElementById('btn-slide-next'),
 
   // Staff editor modal
   modalStaffEditor: document.getElementById('modal-staff-editor'),
@@ -205,6 +251,7 @@ const el = {
   editorMaxChars: document.getElementById('editor-max-chars'),
   editorEngineOverride: document.getElementById('editor-engine-override'),
   editorModelOverride: document.getElementById('editor-model-override'),
+  editorEffortOverride: document.getElementById('editor-effort-override'),
   editorPrompt: document.getElementById('editor-prompt'),
   btnDeleteStaff: document.getElementById('btn-delete-staff'),
   btnCloseEditorModal: document.getElementById('btn-close-editor-modal'),
@@ -252,15 +299,22 @@ function renderMarkdownWithCopy(container, markdownText) {
     container.innerHTML = `<pre><code>${escapeHtml(markdownText)}</code></pre>`;
   }
 
-  // Inject copy button into every code block
   container.querySelectorAll('pre').forEach((pre) => {
+    const codeEl = pre.querySelector('code');
+    if (codeEl && codeEl.classList.contains('language-mermaid') && window.mermaid) {
+      const graphCode = codeEl.innerText;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'mermaid my-3 p-4 rounded-xl bg-slate-950/90 border border-slate-800 overflow-x-auto flex justify-center';
+      wrapper.textContent = graphCode;
+      pre.replaceWith(wrapper);
+      return;
+    }
     if (pre.querySelector('.code-copy-btn')) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'code-copy-btn';
     btn.textContent = '복사';
     btn.addEventListener('click', async () => {
-      const codeEl = pre.querySelector('code');
       const text = codeEl ? codeEl.innerText : pre.innerText;
       await copyToClipboard(text, '코드 블록이 복사되었습니다.');
       btn.textContent = '복사됨 ✓';
@@ -270,6 +324,15 @@ function renderMarkdownWithCopy(container, markdownText) {
     });
     pre.appendChild(btn);
   });
+
+  if (window.mermaid && container.querySelector('.mermaid')) {
+    try {
+      window.mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' });
+      window.mermaid.run({ nodes: container.querySelectorAll('.mermaid') });
+    } catch {
+      // ignore invalid mermaid syntax
+    }
+  }
 }
 
 async function copyToClipboard(text, successMsg = '클립보드에 복사되었습니다.') {
@@ -288,13 +351,23 @@ async function checkHealth() {
   el.cliDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
   el.cliText.textContent = 'CLI 확인 중...';
   try {
-    const res = await apiFetch('/api/health');
+    const res = await fetch('/api/health');
     const data = await res.json();
     const cli = data.cli || {};
+    state.agyModels = cli.agy_models || [];
     state.ollamaModels = cli.ollama_models || [];
-    el.remoteConnectBanner.classList.add('hidden');
+    state.globalConfig = {
+      engine: cli.engine || 'agy',
+      agy_model: cli.agy_model || 'gemini-4-neon-medium',
+      ollama_model: cli.ollama_model || 'gemma4:latest',
+      gemini_model: cli.gemini_model || '',
+    };
+    if (state.staff.length) {
+      renderStaffRoster();
+      renderVirtualOffice();
+    }
+    populateQaModelOptions();
 
-    // Always show Google account login status in top bar
     if (cli.authenticated && cli.account) {
       el.accountDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
       el.accountText.textContent = `${cli.account} (로그인됨)`;
@@ -306,7 +379,19 @@ async function checkHealth() {
       el.accountDot.className = 'w-2 h-2 rounded-full bg-rose-500';
       el.accountText.textContent = '로그인 안 됨';
     }
-    if (cli.engine === 'ollama') {
+
+    if (cli.engine === 'agy') {
+      if (cli.agy_available) {
+        el.cliDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        const eff = cli.agy_effort ? ` (${cli.agy_effort})` : '';
+        el.cliText.textContent = `⚡ ${cli.agy_model || 'gemini-4-neon-medium'}${eff}`;
+        el.cliBadge.title = `Google Antigravity CLI 활성 (${cli.agy_path})\n사용 가능 모델 ${state.agyModels.length}개`;
+      } else {
+        el.cliDot.className = 'w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]';
+        el.cliText.textContent = 'Antigravity CLI 미연결';
+      }
+      el.btnCliLogin.className = 'hidden';
+    } else if (cli.engine === 'ollama') {
       if (cli.ollama_available) {
         el.cliDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
         el.cliText.textContent = `Ollama · ${cli.ollama_model || 'local'}`;
@@ -326,7 +411,7 @@ async function checkHealth() {
     } else if (cli.available && !cli.authenticated) {
       el.cliDot.className = 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] animate-pulse';
       el.cliText.textContent = `gemini ${cli.version || ''} (로그인 필요)`;
-      el.cliBadge.title = `경로: ${cli.path}\n우측 'CLI 로그인' 버튼을 눌러 Google 계정을 연결하세요.`;
+      el.cliBadge.title = `경로: ${cli.path}\n우측 '로그인' 버튼을 눌러 Google 계정을 연결하세요.`;
       el.btnCliLogin.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/40 text-amber-200 border border-amber-400/60 transition cursor-pointer animate-pulse';
       el.btnCliLogin.textContent = '🔑 CLI 로그인 필요';
     } else {
@@ -338,9 +423,6 @@ async function checkHealth() {
   } catch {
     el.cliDot.className = 'w-2 h-2 rounded-full bg-rose-500';
     el.cliText.textContent = '서버 연결 오류';
-    if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      el.remoteConnectBanner.classList.remove('hidden');
-    }
   }
 }
 
@@ -348,15 +430,14 @@ function connectWebSocket() {
   if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
     return;
   }
+  const base = window.getCrewDeckBaseUrl ? window.getCrewDeckBaseUrl() : '';
+  const token = window.getCrewDeckToken ? window.getCrewDeckToken() : '';
   let wsUrl;
-  if (state.apiBase) {
-    wsUrl = `${state.apiBase.replace(/^http/i, 'ws')}/ws`;
+  if (base) {
+    wsUrl = `${base.replace(/^http/, 'ws')}/ws${token ? `?token=${encodeURIComponent(token)}` : ''}`;
   } else {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     wsUrl = `${protocol}//${window.location.host}/ws`;
-  }
-  if (state.accessToken) {
-    wsUrl += `?token=${encodeURIComponent(state.accessToken)}`;
   }
   const ws = new WebSocket(wsUrl);
   state.ws = ws;
@@ -406,6 +487,10 @@ function handleWsEvent(evt) {
       renderVirtualOffice();
       break;
 
+    case 'handoff_plan':
+      renderHandoffPlan(evt);
+      break;
+
     case 'staff_status': {
       const prev = state.officeStatus[evt.role_id] || {};
       state.officeStatus[evt.role_id] = {
@@ -415,10 +500,37 @@ function handleWsEvent(evt) {
         started_at: evt.started_at ?? prev.started_at,
         duration_sec: evt.duration_sec ?? prev.duration_sec,
         output: evt.output ?? prev.output,
+        partial_output: evt.output ? '' : prev.partial_output,
         error: evt.error ?? prev.error,
         message: evt.message ?? prev.message,
+        used_engine: evt.used_engine ?? prev.used_engine,
+        used_model: evt.used_model ?? prev.used_model,
       };
       renderVirtualOffice();
+      if (state.activeOutputRoleId === evt.role_id) {
+        refreshActiveOutputModal();
+      }
+      break;
+    }
+
+    case 'staff_stream': {
+      const prev = state.officeStatus[evt.role_id] || {};
+      state.officeStatus[evt.role_id] = {
+        ...prev,
+        partial_output: evt.partial_output || '',
+      };
+      updateCardLivePreview(evt.role_id, evt.partial_output || '');
+      if (state.activeOutputRoleId === evt.role_id) {
+        refreshActiveOutputModal();
+      }
+      break;
+    }
+
+    case 'manager_stream': {
+      const partial = evt.partial_report || '';
+      if (partial) {
+        renderFinalReport(`${partial}\n\n---\n*⏳ AI 팀장이 최종 임원 보고서를 실시간 작성 중입니다...*`);
+      }
       break;
     }
 
@@ -449,25 +561,55 @@ function handleWsEvent(evt) {
 // ------------------------------------------------------------------
 // Staff Management
 // ------------------------------------------------------------------
+function updateStaffCountBadges() {
+  const totalCount = state.staff.length;
+  const activeCount = state.staff.filter((s) => s.enabled).length;
+  if (el.staffCountBadge) {
+    el.staffCountBadge.textContent = `활성 ${activeCount} / 총 ${totalCount}명`;
+  }
+  if (el.officeActiveCountBadge) {
+    el.officeActiveCountBadge.textContent = `병렬 실무 투입: ${activeCount}명`;
+  }
+  if (!state.isRunning && el.runBtnLabel) {
+    el.runBtnLabel.textContent = `전 직원(${activeCount}명) 업무 하달 (실행)`;
+  }
+}
+
 async function loadStaff() {
-  const res = await apiFetch('/api/staff');
+  const res = await fetch('/api/staff');
   state.staff = await res.json();
   state.staff.forEach((s) => {
     if (!state.officeStatus[s.id]) {
       state.officeStatus[s.id] = { status: 'idle' };
     }
   });
+  updateStaffCountBadges();
   renderStaffRoster();
   renderVirtualOffice();
+}
+
+function getEffectiveModelInfo(member, st = null) {
+  const cfg = state.globalConfig || {};
+  const engine = (st && st.used_engine) || (member && member.engine_override) || cfg.engine || 'agy';
+  let model = (st && st.used_model) || (member && member.model_override) || '';
+  if (!model) {
+    if (engine === 'agy') model = cfg.agy_model || 'gemini-4-neon-medium';
+    else if (engine === 'ollama') model = cfg.ollama_model || 'gemma4:latest';
+    else model = cfg.gemini_model || 'gemini-cli';
+  }
+  const isCustom = Boolean(member && (member.engine_override || member.model_override));
+  const icon = engine === 'ollama' ? '💻' : engine === 'gemini' ? '🔑' : '⚡';
+  return { engine, model, icon, isCustom };
 }
 
 function renderStaffRoster() {
   el.staffRosterList.innerHTML = '';
   state.staff.forEach((member) => {
+    const mInfo = getEffectiveModelInfo(member);
     const card = document.createElement('div');
     card.className = `rounded-xl border p-3 transition ${member.enabled
-      ? 'bg-slate-900/70 border-slate-700/80'
-      : 'bg-slate-950/50 border-slate-800/60 opacity-60'
+      ? 'bg-card/80 border-white/[0.07] hover:border-white/[0.14]'
+      : 'bg-obsidian/40 border-white/[0.04] opacity-55'
       }`;
 
     card.innerHTML = `
@@ -476,20 +618,25 @@ function renderStaffRoster() {
           <span class="text-lg shrink-0">${escapeHtml(member.avatar || '🤖')}</span>
           <div class="min-w-0">
             <div class="text-xs font-semibold text-white truncate">${escapeHtml(member.name)}</div>
-            <div class="text-[11px] text-slate-400 truncate font-mono">${escapeHtml(member.id)} · ${escapeHtml(member.role)}</div>
-            <div class="text-[10px] text-slate-500 truncate mt-0.5">
-              ${member.expertise ? `🏷 ${escapeHtml(member.expertise)} · ` : ''}${member.max_chars || 1500}자${member.model_override ? ` · ⚡${escapeHtml(member.model_override)}` : ''}
+            <div class="text-[10px] text-slate-400 truncate font-mono">${escapeHtml(member.role)}</div>
+            <div class="flex items-center gap-1.5 mt-1">
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono ${mInfo.engine === 'ollama'
+                ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+                : mInfo.isCustom
+                  ? 'bg-indigo-500/15 text-indigo-200 border border-indigo-400/25'
+                  : 'bg-white/[0.04] text-slate-400 border border-white/[0.06]'
+                }">${mInfo.icon} ${escapeHtml(mInfo.model)}</span>
             </div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" data-edit-id="${escapeHtml(member.id)}"
-            class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer">
+            class="text-[11px] px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 border border-white/[0.08] cursor-pointer">
             편집
           </button>
           <label class="relative inline-flex items-center cursor-pointer" title="활성화 토글">
             <input type="checkbox" data-toggle-id="${escapeHtml(member.id)}" class="sr-only peer" ${member.enabled ? 'checked' : ''}>
-            <div class="w-8 h-4.5 bg-slate-700 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:after:translate-x-3.5"></div>
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-indigo-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
           </label>
         </div>
       </div>
@@ -506,7 +653,7 @@ function renderStaffRoster() {
 
 async function toggleStaffEnabled(staffId, enabled) {
   try {
-    const res = await apiFetch(`/api/staff/${encodeURIComponent(staffId)}`, {
+    const res = await fetch(`/api/staff/${encodeURIComponent(staffId)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled }),
@@ -521,6 +668,17 @@ async function toggleStaffEnabled(staffId, enabled) {
 function populateEditorModelOptions(engineOverride, currentModel = '') {
   el.editorModelOverride.innerHTML = '<option value="">전역 모델 설정 따름</option>';
 
+  const agyList = state.agyModels.length
+    ? state.agyModels
+    : [
+      { id: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)' },
+      { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+      { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
+      { id: 'gemini-4-neon-low', label: 'Gemini 4 Neon (Low)' },
+      { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
+      { id: 'gemini-4-argon-high', label: 'Gemini 4 Argon (High)' },
+      { id: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)' },
+    ];
   const geminiModels = [
     { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro (고성능 · 심층 추론)' },
     { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash (균형 · 빠른 속도)' },
@@ -528,13 +686,13 @@ function populateEditorModelOptions(engineOverride, currentModel = '') {
   ];
   const ollamaList = state.ollamaModels.length ? state.ollamaModels : ['gemma4:latest', 'gemma4:e4b'];
 
-  if (!engineOverride || engineOverride === 'gemini') {
+  if (!engineOverride || engineOverride === 'agy') {
     const grp = document.createElement('optgroup');
-    grp.label = 'Google Gemini CLI';
-    geminiModels.forEach((m) => {
+    grp.label = '⚡ Google Antigravity (내 계정 · API 키 불필요)';
+    agyList.forEach((m) => {
       const opt = document.createElement('option');
-      opt.value = m.value;
-      opt.textContent = m.label;
+      opt.value = m.id;
+      opt.textContent = `${m.label} [${m.id}]`;
       grp.appendChild(opt);
     });
     el.editorModelOverride.appendChild(grp);
@@ -547,6 +705,18 @@ function populateEditorModelOptions(engineOverride, currentModel = '') {
       const opt = document.createElement('option');
       opt.value = m;
       opt.textContent = m;
+      grp.appendChild(opt);
+    });
+    el.editorModelOverride.appendChild(grp);
+  }
+
+  if (!engineOverride || engineOverride === 'gemini') {
+    const grp = document.createElement('optgroup');
+    grp.label = 'Google Gemini CLI (API 키)';
+    geminiModels.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.value;
+      opt.textContent = m.label;
       grp.appendChild(opt);
     });
     el.editorModelOverride.appendChild(grp);
@@ -583,11 +753,10 @@ function renderStaffChatMessages() {
   staffChatHistory.forEach((m) => {
     const isUser = m.role === 'user';
     const bubble = document.createElement('div');
-    bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
-      isUser
-        ? 'ml-auto bg-indigo-600 text-white'
-        : 'mr-auto bg-slate-800/90 border border-slate-700 text-slate-200'
-    }`;
+    bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${isUser
+      ? 'ml-auto bg-indigo-600 text-white'
+      : 'mr-auto bg-slate-800/90 border border-slate-700 text-slate-200'
+      }`;
     bubble.textContent = m.content;
     el.staffChatMessages.appendChild(bubble);
   });
@@ -602,7 +771,7 @@ function renderStaffChatDraft() {
   el.staffChatDraftCard.classList.remove('hidden');
   el.draftAvatar.textContent = staffChatDraft.avatar || '🤖';
   el.draftName.textContent = `${staffChatDraft.name || '새 비서'} (${staffChatDraft.id || 'custom'})`;
-  el.draftMeta.textContent = `${staffChatDraft.role || ''} · ${staffChatDraft.expertise || ''} · ${staffChatDraft.max_chars || 1500}자`;
+  el.draftMeta.textContent = `${staffChatDraft.role || ''} · ${staffChatDraft.expertise || ''} · ${staffChatDraft.max_chars || 1200}자`;
   el.draftPromptPreview.textContent = staffChatDraft.system_prompt || '';
 }
 
@@ -616,7 +785,7 @@ async function sendStaffBuilderChat() {
   el.btnStaffChatSend.disabled = true;
   el.btnStaffChatSend.textContent = '생성 중...';
   try {
-    const res = await apiFetch('/api/staff/assistant-chat', {
+    const res = await fetch('/api/staff/assistant-chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -652,7 +821,7 @@ function openStaffEditor(mode, member = null) {
     staffChatHistory = [
       {
         role: 'assistant',
-        content: '어떤 역할의 AI 비서를 만들고 싶으신가요? 원하시는 업무, 말투, 전문 분야를 채팅으로 알려주시면 자동으로 설계해 드릴게요!',
+        content: '어떤 역할의 AI 비서를 추가하고 싶으신가요? 추가된 인원은 다음 작업부터 즉시 병렬 실무에 함께 투입됩니다!',
       },
     ];
     renderStaffChatMessages();
@@ -665,9 +834,10 @@ function openStaffEditor(mode, member = null) {
     el.editorName.value = '';
     el.editorRole.value = '';
     el.editorExpertise.value = '';
-    el.editorMaxChars.value = 1500;
+    el.editorMaxChars.value = 1000;
     el.editorEngineOverride.value = '';
     populateEditorModelOptions('', '');
+    el.editorEffortOverride.value = '';
     el.editorPrompt.value = '';
     el.btnDeleteStaff.classList.add('hidden');
   } else {
@@ -681,9 +851,10 @@ function openStaffEditor(mode, member = null) {
     el.editorName.value = member.name;
     el.editorRole.value = member.role;
     el.editorExpertise.value = member.expertise || '';
-    el.editorMaxChars.value = member.max_chars || 1500;
+    el.editorMaxChars.value = member.max_chars || 1000;
     el.editorEngineOverride.value = member.engine_override || '';
     populateEditorModelOptions(member.engine_override || '', member.model_override || '');
+    el.editorEffortOverride.value = member.effort_override || '';
     el.editorPrompt.value = member.system_prompt;
     el.btnDeleteStaff.classList.remove('hidden');
   }
@@ -705,22 +876,23 @@ el.formStaffEditor.addEventListener('submit', async (e) => {
     role: el.editorRole.value.trim(),
     avatar: el.editorAvatar.value.trim() || '🤖',
     expertise: el.editorExpertise.value.trim(),
-    max_chars: parseInt(el.editorMaxChars.value, 10) || 1500,
+    max_chars: parseInt(el.editorMaxChars.value, 10) || 1000,
     engine_override: el.editorEngineOverride.value,
     model_override: el.editorModelOverride.value.trim(),
+    effort_override: el.editorEffortOverride.value,
     system_prompt: el.editorPrompt.value.trim(),
   };
 
   try {
     let res;
     if (mode === 'create') {
-      res = await apiFetch('/api/staff', {
+      res = await fetch('/api/staff', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, ...payload, enabled: true }),
       });
     } else {
-      res = await apiFetch(`/api/staff/${encodeURIComponent(id)}`, {
+      res = await fetch(`/api/staff/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -741,7 +913,7 @@ el.formStaffEditor.addEventListener('submit', async (e) => {
 el.btnDeleteStaff.addEventListener('click', async () => {
   const id = el.editorId.value.trim();
   if (!id || !confirm(`직원 '${id}'을(를) 삭제하시겠습니까?`)) return;
-  const res = await apiFetch(`/api/staff/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const res = await fetch(`/api/staff/${encodeURIComponent(id)}`, { method: 'DELETE' });
   if (res.ok) {
     delete state.officeStatus[id];
     closeStaffEditor();
@@ -752,10 +924,27 @@ el.btnDeleteStaff.addEventListener('click', async () => {
 
 el.btnResetStaff.addEventListener('click', async () => {
   if (!confirm('직원 명단을 기본 4명(planner, developer, designer, qa)으로 초기화할까요?')) return;
-  await apiFetch('/api/staff/reset', { method: 'POST' });
+  await fetch('/api/staff/reset', { method: 'POST' });
   state.officeStatus = {};
   await loadStaff();
   showToast('기본 직원 명단으로 초기화되었습니다.', 'info');
+});
+
+el.selectTeamPreset.addEventListener('change', async () => {
+  const presetId = el.selectTeamPreset.value;
+  if (!presetId) return;
+  try {
+    const res = await fetch(`/api/staff/preset/${encodeURIComponent(presetId)}`, { method: 'POST' });
+    if (!res.ok) throw new Error('프리셋 적용 실패');
+    state.officeStatus = {};
+    await loadStaff();
+    const label = el.selectTeamPreset.options[el.selectTeamPreset.selectedIndex].text;
+    showToast(`'${label}' 조직 구성으로 전환되었습니다!`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    el.selectTeamPreset.value = '';
+  }
 });
 
 // ------------------------------------------------------------------
@@ -770,7 +959,57 @@ function resetOfficeForNewRun() {
   el.finalReportEmpty.classList.remove('hidden');
   el.btnCopyReport.disabled = true;
   el.btnDownloadReport.disabled = true;
+  el.btnDownloadPptx.disabled = true;
+  el.btnDownloadDocx.disabled = true;
+  el.btnDownloadXlsx.disabled = true;
+  el.btnDownloadHtml.disabled = true;
+  el.btnSlideReport.disabled = true;
+  el.btnMediaStudio.disabled = true;
+  el.btnOpenFolder.disabled = !state.currentSessionId;
+  if (el.handoffPlanBoard) {
+    el.handoffPlanBoard.classList.add('hidden');
+    el.handoffRoutesList.innerHTML = '';
+  }
   renderVirtualOffice();
+}
+
+function getStaffDisplayName(roleId) {
+  const m = state.staff.find((s) => s.id === roleId);
+  return m ? `${m.avatar || '🤖'} ${m.name}` : roleId;
+}
+
+function renderHandoffPlan(plan) {
+  if (!el.handoffPlanBoard) return;
+  if (!plan || (!plan.manager_review && !plan.shared_context && !(plan.handoffs && plan.handoffs.length))) {
+    el.handoffPlanBoard.classList.add('hidden');
+    return;
+  }
+  el.handoffPlanBoard.classList.remove('hidden');
+  el.handoffManagerReview.textContent = plan.manager_review || '1차 보고서 검수 완료';
+  el.handoffSharedContext.textContent = plan.shared_context || '부서 간 공통 방향이 공유되었습니다.';
+  el.handoffRoutesList.innerHTML = '';
+
+  const handoffs = Array.isArray(plan.handoffs) ? plan.handoffs : [];
+  handoffs.forEach((h) => {
+    const fromRoles = Array.isArray(h.from_roles) ? h.from_roles : [];
+    const fromLabel = fromRoles.length
+      ? fromRoles.map((r) => getStaffDisplayName(r)).join(', ')
+      : '👔 AI 팀장';
+    const toLabel = getStaffDisplayName(h.to_role || '');
+
+    const card = document.createElement('div');
+    card.className = 'rounded-lg bg-slate-900/90 border border-indigo-500/25 p-2.5 flex flex-col gap-1.5 text-xs';
+    card.innerHTML = `
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">${escapeHtml(fromLabel)}</span>
+        <span class="text-indigo-400">→</span>
+        <span class="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-500/40">${escapeHtml(toLabel)}</span>
+      </div>
+      ${h.shared_summary ? `<div class="text-[11px] text-slate-300 leading-relaxed"><span class="text-sky-300 font-semibold">공유 내용:</span> ${escapeHtml(h.shared_summary)}</div>` : ''}
+      ${h.instruction ? `<div class="text-[11px] text-amber-200/90 leading-relaxed"><span class="text-amber-300 font-semibold">2차 지시:</span> ${escapeHtml(h.instruction)}</div>` : ''}
+    `;
+    el.handoffRoutesList.appendChild(card);
+  });
 }
 
 function getStatusBadgeHtml(st) {
@@ -798,7 +1037,7 @@ function renderVirtualOffice() {
   if (visibleStaff.length === 0) {
     el.virtualOfficeGrid.innerHTML = `
       <div class="col-span-full py-8 text-center text-xs text-slate-500">
-        활성화된 직원이 없습니다. 좌측 명단에서 직원을 활성화해 주세요.
+        활성화된 직원이 없습니다. 좌측 명단에서 직원을 활성화하거나 추가해 주세요.
       </div>`;
     return;
   }
@@ -806,45 +1045,69 @@ function renderVirtualOffice() {
   visibleStaff.forEach((member) => {
     const st = state.officeStatus[member.id] || { status: 'idle' };
     const status = st.status || 'idle';
+    const mInfo = getEffectiveModelInfo(member, st);
 
-    let cardBorder = 'border-slate-800 bg-card/80';
-    if (status === 'thinking') cardBorder = 'border-sky-500/60 bg-slate-900/90 card-thinking';
-    else if (status === 'working') cardBorder = 'border-amber-500/60 bg-slate-900/95 shadow-lg shadow-amber-500/10';
-    else if (status === 'done') cardBorder = 'border-emerald-500/50 bg-slate-900/90 hover:border-emerald-400';
-    else if (status === 'error') cardBorder = 'border-rose-500/50 bg-rose-950/20';
+    let cardBorder = 'border-white/[0.07] bg-card/70';
+    if (status === 'thinking') cardBorder = 'border-sky-400/50 bg-card card-thinking';
+    else if (status === 'working') cardBorder = 'border-amber-400/50 bg-card';
+    else if (status === 'done') cardBorder = 'border-emerald-400/35 bg-card/90 hover:border-emerald-400/60';
+    else if (status === 'error') cardBorder = 'border-rose-400/45 bg-rose-950/20';
 
-    const hasResult = Boolean(st.output || st.error);
+    const canInspect = Boolean(st.output || st.partial_output || st.error || st.assigned_task || status !== 'idle');
     const card = document.createElement('div');
-    card.className = `rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${cardBorder} ${hasResult ? 'cursor-pointer hover:-translate-y-0.5' : ''
+    card.className = `rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${cardBorder} ${canInspect ? 'cursor-pointer hover:-translate-y-0.5' : ''
       }`;
 
     const taskPreview = st.assigned_task
       ? escapeHtml(st.assigned_task)
-      : escapeHtml(st.message || 'CEO 지시 대기 중');
+      : escapeHtml(st.message || '업무 대기 중');
+
+    const liveSnippet = st.partial_output
+      ? escapeHtml(st.partial_output.replace(/\s+/g, ' ').slice(-120))
+      : '';
+
+    const modelBadgeClass =
+      mInfo.engine === 'ollama'
+        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+        : status === 'working'
+          ? 'bg-amber-500/15 text-amber-200 border-amber-400/30'
+          : mInfo.isCustom
+            ? 'bg-indigo-500/15 text-indigo-200 border-indigo-400/25'
+            : 'bg-white/[0.04] text-slate-400 border-white/[0.07]';
 
     card.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-xl shrink-0">${escapeHtml(member.avatar || '🤖')}</span>
+          <span class="text-lg shrink-0">${escapeHtml(member.avatar || '🤖')}</span>
           <div class="min-w-0">
-            <div class="text-xs font-bold text-white truncate">${escapeHtml(member.name)}</div>
+            <div class="text-xs font-semibold text-white truncate">${escapeHtml(member.name)}</div>
             <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(member.role)}</div>
           </div>
         </div>
         ${getStatusBadgeHtml(st)}
       </div>
 
+      <div class="flex items-center gap-1.5">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono border truncate max-w-full ${modelBadgeClass}" title="분석 엔진: ${escapeHtml(mInfo.engine)} / 모델: ${escapeHtml(mInfo.model)}">
+          <span>${mInfo.icon}</span>
+          <span class="truncate">${escapeHtml(mInfo.model)}</span>
+        </span>
+      </div>
+
       <p class="text-xs text-slate-300/90 line-clamp-2 leading-relaxed min-h-[2.2rem]">${taskPreview}</p>
 
       ${status === 'working'
-        ? '<div class="working-progress-bar h-1.5 rounded-full w-full"></div>'
-        : hasResult
-          ? '<div class="text-[11px] font-medium text-indigo-300 flex items-center justify-between pt-1 border-t border-slate-800/80"><span>결과물 열람하기</span><span>→</span></div>'
-          : '<div class="h-1.5 rounded-full bg-slate-800/60 w-full"></div>'
+        ? `<div class="flex flex-col gap-1.5">
+               <div data-live-preview="${escapeHtml(member.id)}" class="text-[11px] font-mono text-amber-200/90 bg-obsidian/70 rounded-md px-2 py-1 truncate min-h-[1.5rem]">${liveSnippet || '분석 및 작성 중...'}</div>
+               <div class="working-progress-bar h-1 rounded-full w-full"></div>
+             </div>`
+        : canInspect
+          ? '<div class="text-[11px] font-medium text-slate-400 hover:text-indigo-300 flex items-center justify-between pt-1.5 border-t border-white/[0.06]"><span>상세 보기</span><span>→</span></div>'
+          : '<div class="h-1 rounded-full bg-white/[0.05] w-full"></div>'
       }
     `;
 
-    if (hasResult) {
+    if (canInspect) {
       card.addEventListener('click', () => openStaffOutputModal(member, st));
     }
 
@@ -852,7 +1115,6 @@ function renderVirtualOffice() {
   });
 }
 
-// Tick working elapsed timers every second without re-rendering full cards
 setInterval(() => {
   document.querySelectorAll('[data-timer-started]').forEach((badge) => {
     const startedAt = parseFloat(badge.getAttribute('data-timer-started'));
@@ -863,19 +1125,60 @@ setInterval(() => {
   });
 }, 1000);
 
-function openStaffOutputModal(member, st) {
+function updateCardLivePreview(roleId, partialText) {
+  const box = document.querySelector(`[data-live-preview="${roleId}"]`);
+  if (!box) return;
+  const snippet = (partialText || '').replace(/\s+/g, ' ').slice(-120);
+  box.textContent = snippet || 'AI가 내용을 작성하고 있습니다...';
+}
+
+function refreshActiveOutputModal() {
+  if (!state.activeOutputRoleId) return;
+  const member = state.staff.find((s) => s.id === state.activeOutputRoleId);
+  const st = state.officeStatus[state.activeOutputRoleId] || {};
+  if (!member) return;
+
   el.modalOutputAvatar.textContent = member.avatar || '🤖';
-  el.modalOutputTitle.textContent = `${member.name} 산출물`;
-  el.modalOutputSubtitle.textContent = `${member.id} · 소요 ${st.duration_sec ?? 0}s`;
-  el.modalOutputTask.textContent = st.assigned_task || '-';
-  const content = st.output || `### 오류 발생\n\`\`\`\n${st.error || '알 수 없는 오류'}\n\`\`\``;
+  el.modalOutputTitle.textContent = `${member.name} — 실시간 작업 & 상세 내용`;
+  const statusLabel = st.status === 'working'
+    ? '✍️ 실시간 작성 중...'
+    : st.status === 'thinking'
+      ? '🧠 업무 분석 중...'
+      : st.status === 'done'
+        ? `✅ 보고 완료 (${st.duration_sec ?? 0}s)`
+        : st.status === 'error'
+          ? '❌ 오류 발생'
+          : '대기 중';
+  const mInfo = getEffectiveModelInfo(member, st);
+  el.modalOutputSubtitle.textContent = `${mInfo.icon} ${mInfo.model} · ${statusLabel}`;
+  el.modalOutputTask.textContent = st.assigned_task || st.message || '-';
+
+  let content = '';
+  if (st.output) {
+    content = st.output;
+  } else if (st.partial_output) {
+    content = `${st.partial_output}\n\n---\n*⏳ 계속 작성 중입니다...*`;
+  } else if (st.error) {
+    content = `### 오류 발생\n\`\`\`\n${st.error}\n\`\`\``;
+  } else if (st.status === 'thinking') {
+    content = '### 🧠 업무 분석 중\n팀장이 배정한 업무를 바탕으로 작업 순서를 준비하고 있습니다. 곧 실시간 작성 내용이 표시됩니다.';
+  } else {
+    content = '### ⏳ 작업 준비 중\n곧 실시간 작성 내용이 표시됩니다.';
+  }
+
   state.modalOutputMarkdown = content;
   renderMarkdownWithCopy(el.modalOutputBody, content);
+}
+
+function openStaffOutputModal(member, st) {
+  state.activeOutputRoleId = member.id;
+  refreshActiveOutputModal();
   el.modalStaffOutput.classList.remove('hidden');
   el.modalStaffOutput.classList.add('flex');
 }
 
 function closeStaffOutputModal() {
+  state.activeOutputRoleId = null;
   el.modalStaffOutput.classList.add('hidden');
   el.modalStaffOutput.classList.remove('flex');
 }
@@ -887,8 +1190,11 @@ function setRunningState(running) {
   state.isRunning = running;
   el.btnRunProject.disabled = running;
   el.btnCancelProject.classList.toggle('hidden', !running);
+  const activeCount = state.staff.filter((s) => s.enabled).length || 4;
   el.runBtnIcon.textContent = running ? '⏳' : '🚀';
-  el.runBtnLabel.textContent = running ? 'AI 직원 병렬 실행 중...' : '전 직원 업무 하달 (실행)';
+  el.runBtnLabel.textContent = running
+    ? `AI 직원(${activeCount}명) 병렬 실행 중...`
+    : `전 직원(${activeCount}명) 업무 하달 (실행)`;
 }
 
 function showPipelineBanner(text, spinning) {
@@ -907,10 +1213,14 @@ async function runProject() {
 
   setRunningState(true);
   try {
-    const res = await apiFetch('/api/projects/run', {
+    const res = await fetch('/api/projects/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ceo_instruction: instruction }),
+      body: JSON.stringify({
+        ceo_instruction: instruction,
+        attachments: state.attachedFiles,
+        meeting_mode: Boolean(el.chkMeetingMode && el.chkMeetingMode.checked),
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -929,6 +1239,13 @@ function renderFinalReport(markdownText) {
   renderMarkdownWithCopy(el.finalReportContent, markdownText);
   el.btnCopyReport.disabled = false;
   el.btnDownloadReport.disabled = false;
+  el.btnDownloadPptx.disabled = !state.currentSessionId;
+  el.btnDownloadDocx.disabled = !state.currentSessionId;
+  el.btnDownloadXlsx.disabled = !state.currentSessionId;
+  el.btnDownloadHtml.disabled = !state.currentSessionId;
+  el.btnSlideReport.disabled = false;
+  el.btnMediaStudio.disabled = !state.currentSessionId;
+  el.btnOpenFolder.disabled = !state.currentSessionId;
 }
 
 function appendCliLog(evt) {
@@ -964,7 +1281,7 @@ function switchTab(tabName) {
 // ------------------------------------------------------------------
 async function loadHistoryList() {
   try {
-    const res = await apiFetch('/api/history');
+    const res = await fetch('/api/history');
     const items = await res.json();
     el.historyCountBadge.textContent = String(items.length);
     renderHistoryDrawer(items);
@@ -998,19 +1315,19 @@ function renderHistoryDrawer(items) {
     card.querySelector('[data-del-session]').addEventListener('click', async (e) => {
       e.stopPropagation();
       if (!confirm('이 프로젝트 히스토리를 삭제할까요?')) return;
-      await apiFetch(`/api/history/${encodeURIComponent(item.session_id)}`, { method: 'DELETE' });
+      await fetch(`/api/history/${encodeURIComponent(item.session_id)}`, { method: 'DELETE' });
       await loadHistoryList();
       showToast('히스토리가 삭제되었습니다.', 'info');
     });
 
-    card.addEventListener('click', () => restoreHistorySession(item.session_id));
+    card.addEventListener('click', () => restoreHistorySession(item.session_id, true));
     el.historyListContainer.appendChild(card);
   });
 }
 
-async function restoreHistorySession(sessionId) {
+async function restoreHistorySession(sessionId, notify = false) {
   try {
-    const res = await apiFetch(`/api/history/${encodeURIComponent(sessionId)}`);
+    const res = await fetch(`/api/history/${encodeURIComponent(sessionId)}`);
     if (!res.ok) throw new Error('히스토리 로드 실패');
     const record = await res.json();
 
@@ -1027,18 +1344,23 @@ async function restoreHistorySession(sessionId) {
         duration_sec: item.duration_sec,
         output: item.output,
         error: item.error,
+        used_engine: item.used_engine,
+        used_model: item.used_model,
       };
     });
     renderVirtualOffice();
+    if (record.handoff_plan) {
+      renderHandoffPlan(record.handoff_plan);
+    }
 
     state.finalReportMarkdown = record.final_report || '';
     renderFinalReport(state.finalReportMarkdown);
-    showPipelineBanner(`히스토리 복원됨 (${record.session_id} · ${record.total_duration_sec}s)`, false);
+    showPipelineBanner(`최근 완료 보고서 (${record.session_id} · 총 ${record.total_duration_sec}s)`, false);
     closeHistoryDrawer();
     switchTab('report');
-    showToast('과거 프로젝트를 불러왔습니다.', 'success');
+    if (notify) showToast('과거 프로젝트를 불러왔습니다.', 'success');
   } catch (err) {
-    showToast(err.message, 'error');
+    if (notify) showToast(err.message, 'error');
   }
 }
 
@@ -1057,23 +1379,37 @@ function closeHistoryDrawer() {
 el.cliBadge.addEventListener('click', checkHealth);
 
 function syncEngineFieldsVisibility() {
-  const isOllama = el.cfgEngine.value === 'ollama';
-  el.cfgGeminiFields.classList.toggle('hidden', isOllama);
-  el.cfgGeminiFields.classList.toggle('flex', !isOllama);
-  el.cfgOllamaFields.classList.toggle('hidden', !isOllama);
-  el.cfgOllamaFields.classList.toggle('flex', isOllama);
+  const eng = el.cfgEngine.value;
+  el.cfgAgyFields.classList.toggle('hidden', eng !== 'agy');
+  el.cfgAgyFields.classList.toggle('flex', eng === 'agy');
+  el.cfgGeminiFields.classList.toggle('hidden', eng !== 'gemini');
+  el.cfgGeminiFields.classList.toggle('flex', eng === 'gemini');
+  el.cfgOllamaFields.classList.toggle('hidden', eng !== 'ollama');
+  el.cfgOllamaFields.classList.toggle('flex', eng === 'ollama');
 }
 
 async function openEngineSettings() {
-  el.cfgApiBase.value = state.apiBase || '';
-  el.cfgAccessToken.value = state.accessToken || '';
   try {
-    const res = await apiFetch('/api/config');
+    const res = await fetch('/api/config');
     const cfg = await res.json();
-    el.cfgTokenStatus.textContent = cfg.has_access_token
-      ? '현재 서버에 접속 비밀번호가 설정되어 있습니다.'
-      : '현재 비밀번호 미설정 (원격 접속 시 설정 권장)';
-    el.cfgEngine.value = cfg.engine || 'gemini';
+    el.cfgEngine.value = cfg.engine || 'agy';
+    el.cfgAgyEffort.value = cfg.agy_effort || '';
+
+    const agyModels = cfg.agy_models || state.agyModels || [];
+    state.agyModels = agyModels;
+    el.cfgAgyModel.innerHTML = '';
+    if (!agyModels.length) {
+      el.cfgAgyModel.innerHTML = '<option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>';
+    } else {
+      agyModels.forEach((m) => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = `${m.label} (${m.id})`;
+        if (m.id === cfg.agy_model) opt.selected = true;
+        el.cfgAgyModel.appendChild(opt);
+      });
+    }
+
     const gm = cfg.gemini_model || '';
     const presetValues = ['', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
     if (presetValues.includes(gm)) {
@@ -1128,6 +1464,33 @@ el.cfgGeminiPreset.addEventListener('change', () => {
   }
 });
 el.btnEngineSettings.addEventListener('click', openEngineSettings);
+el.btnAgyUpdate.addEventListener('click', async () => {
+  el.btnAgyUpdate.disabled = true;
+  el.btnAgyUpdate.textContent = '⏳ 업데이트 중...';
+  try {
+    const res = await fetch('/api/agy/update', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      await openEngineSettings();
+      await checkHealth();
+      showToast(`Antigravity CLI 최신 업데이트 완료! (모델 ${data.models_count || 0}개 동기화)`, 'success');
+    } else {
+      showToast(data.error || data.output || '업데이트 확인 완료', 'info');
+    }
+  } catch {
+    showToast('업데이트 확인 중 오류가 발생했습니다.', 'error');
+  } finally {
+    el.btnAgyUpdate.disabled = false;
+    el.btnAgyUpdate.textContent = '🔄 최신 업데이트';
+  }
+});
+
+document.querySelectorAll('[data-quick-prompt]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    el.ceoInstruction.value = btn.getAttribute('data-quick-prompt') || '';
+    el.ceoInstruction.focus();
+  });
+});
 el.btnCloseEngineModal.addEventListener('click', closeEngineSettings);
 el.btnCancelEngine.addEventListener('click', closeEngineSettings);
 
@@ -1135,28 +1498,15 @@ el.formEngineSettings.addEventListener('submit', async (e) => {
   e.preventDefault();
   const payload = {
     engine: el.cfgEngine.value,
+    agy_model: el.cfgAgyModel.value,
+    agy_effort: el.cfgAgyEffort.value,
     gemini_model: el.cfgGeminiModel.value.trim(),
     ollama_model: el.cfgOllamaModel.value,
   };
   const newKey = el.cfgApiKey.value.trim();
   if (newKey) payload.gemini_api_key = newKey;
 
-  const newApiBase = el.cfgApiBase.value.trim().replace(/\/+$/, '');
-  const newToken = el.cfgAccessToken.value.trim();
-  if (newToken) {
-    state.accessToken = newToken;
-    localStorage.setItem('crewdeck_access_token', newToken);
-    payload.access_token = newToken;
-  }
-  if (newApiBase !== state.apiBase) {
-    state.apiBase = newApiBase;
-    if (newApiBase) localStorage.setItem('crewdeck_api_base', newApiBase);
-    else localStorage.removeItem('crewdeck_api_base');
-    if (state.ws) state.ws.close();
-    connectWebSocket();
-  }
-
-  const res = await apiFetch('/api/config', {
+  const res = await fetch('/api/config', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -1165,16 +1515,14 @@ el.formEngineSettings.addEventListener('submit', async (e) => {
     closeEngineSettings();
     await Promise.all([checkHealth(), loadStaff(), loadHistoryList()]);
     showToast('설정이 저장되었습니다.', 'success');
-  } else if (newApiBase) {
-    closeEngineSettings();
-    await Promise.all([checkHealth(), loadStaff(), loadHistoryList()]);
   } else {
     showToast('설정 저장에 실패했습니다.', 'error');
   }
 });
+
 el.btnCliLogin.addEventListener('click', async () => {
   try {
-    const res = await apiFetch('/api/cli/login', { method: 'POST' });
+    const res = await fetch('/api/cli/login', { method: 'POST' });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || '터미널 실행 실패');
     showToast('터미널이 열렸습니다. Google 로그인 후 CLI 배지를 클릭해 상태를 갱신하세요!', 'success');
@@ -1182,12 +1530,14 @@ el.btnCliLogin.addEventListener('click', async () => {
     showToast(err.message, 'error');
   }
 });
+
 el.btnRunProject.addEventListener('click', runProject);
 el.btnCancelProject.addEventListener('click', async () => {
-  await apiFetch('/api/projects/cancel', { method: 'POST' });
+  await fetch('/api/projects/cancel', { method: 'POST' });
   setRunningState(false);
   showToast('프로젝트 실행을 중지했습니다.', 'info');
 });
+
 el.ceoInstruction.addEventListener('keydown', (e) => {
   if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -1227,14 +1577,14 @@ el.btnDraftToManual.addEventListener('click', () => {
   el.editorName.value = staffChatDraft.name || '';
   el.editorRole.value = staffChatDraft.role || '';
   el.editorExpertise.value = staffChatDraft.expertise || '';
-  el.editorMaxChars.value = staffChatDraft.max_chars || 1500;
+  el.editorMaxChars.value = staffChatDraft.max_chars || 1000;
   el.editorPrompt.value = staffChatDraft.system_prompt || '';
   setStaffCreateSubmode('manual');
 });
 el.btnDraftSave.addEventListener('click', async () => {
   if (!staffChatDraft) return;
   try {
-    const res = await apiFetch('/api/staff', {
+    const res = await fetch('/api/staff', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1243,7 +1593,7 @@ el.btnDraftSave.addEventListener('click', async () => {
         role: staffChatDraft.role,
         avatar: staffChatDraft.avatar || '🤖',
         expertise: staffChatDraft.expertise || '',
-        max_chars: parseInt(staffChatDraft.max_chars, 10) || 1500,
+        max_chars: parseInt(staffChatDraft.max_chars, 10) || 1000,
         system_prompt: staffChatDraft.system_prompt,
         enabled: true,
       }),
@@ -1271,9 +1621,41 @@ el.tabBtnReport.addEventListener('click', () => switchTab('report'));
 el.tabBtnLogs.addEventListener('click', () => switchTab('logs'));
 
 el.btnCopyReport.addEventListener('click', () => copyToClipboard(state.finalReportMarkdown, '최종 보고서가 복사되었습니다.'));
+el.btnDownloadPptx.addEventListener('click', () => {
+  if (!state.currentSessionId) {
+    showToast('세션 ID가 있는 완료 보고서에서 PPTX 다운로드가 가능합니다.', 'info');
+    return;
+  }
+  window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/pptx`);
+  showToast('PowerPoint(.pptx) 파일 생성 및 다운로드를 시작합니다!', 'success');
+});
+el.btnDownloadDocx.addEventListener('click', () => {
+  if (!state.currentSessionId) {
+    showToast('세션 ID가 있는 완료 보고서에서 Word(.docx) 다운로드가 가능합니다.', 'info');
+    return;
+  }
+  window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/docx`);
+  showToast('Word(.docx) 보고서 생성 및 다운로드를 시작합니다!', 'success');
+});
+el.btnDownloadXlsx.addEventListener('click', () => {
+  if (!state.currentSessionId) {
+    showToast('세션 ID가 있는 완료 보고서에서 Excel(.xlsx) 다운로드가 가능합니다.', 'info');
+    return;
+  }
+  window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/xlsx`);
+  showToast('Excel(.xlsx) 통합 워크북 생성 및 다운로드를 시작합니다!', 'success');
+});
+el.btnDownloadHtml.addEventListener('click', () => {
+  if (!state.currentSessionId) {
+    showToast('세션 ID가 있는 완료 보고서에서 HTML/PDF 문서 다운로드가 가능합니다.', 'info');
+    return;
+  }
+  window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/html`);
+  showToast('인쇄·PDF 저장용 HTML 보고서 다운로드를 시작합니다!', 'success');
+});
 el.btnDownloadReport.addEventListener('click', () => {
   if (state.currentSessionId) {
-    window.location.href = apiUrlWithToken(`/api/history/${encodeURIComponent(state.currentSessionId)}/download`);
+    window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/download`);
   } else if (state.finalReportMarkdown) {
     const blob = new Blob([state.finalReportMarkdown], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1293,7 +1675,7 @@ el.btnClearLogs.addEventListener('click', () => {
 
 el.btnLoadServerLogs.addEventListener('click', async () => {
   try {
-    const res = await apiFetch('/api/logs/app?lines=150');
+    const res = await fetch('/api/logs/app?lines=150');
     const data = await res.json();
     const text = (data.log || '').trim();
     if (!text) {
@@ -1319,129 +1701,1417 @@ el.btnDownloadSessionLog.addEventListener('click', () => {
     showToast('먼저 프로젝트를 실행하거나 히스토리에서 세션을 선택해 주세요.', 'info');
     return;
   }
-  window.location.href = apiUrlWithToken(`/api/logs/sessions/${encodeURIComponent(state.currentSessionId)}/download`);
+  window.location.href = `/api/logs/sessions/${encodeURIComponent(state.currentSessionId)}/download`;
 });
 
 el.btnOpenHistory.addEventListener('click', openHistoryDrawer);
 el.btnCloseHistory.addEventListener('click', closeHistoryDrawer);
 el.drawerBackdrop.addEventListener('click', closeHistoryDrawer);
 
-// Bootstrap
-async function restoreCurrentSnapshotIfRunning() {
-  try {
-    const res = await apiFetch('/api/projects/current');
-    const snap = await res.json();
-    if (!snap.running) return;
-
-    state.currentSessionId = snap.session_id;
-    if (snap.session_id) {
-      el.currentSessionId.textContent = snap.session_id;
-      el.sessionMetaPill.classList.remove('hidden');
-    }
-    if (snap.ceo_instruction && !el.ceoInstruction.value.trim()) {
-      el.ceoInstruction.value = snap.ceo_instruction;
-    }
-    setRunningState(true);
-    showPipelineBanner(snap.stage_message || '실행 중...', true);
-
-    Object.entries(snap.staff_status || {}).forEach(([roleId, st]) => {
-      state.officeStatus[roleId] = { ...st };
+// ------------------------------------------------------------------
+// 1. Local File Attachments
+// ------------------------------------------------------------------
+function renderAttachedFiles() {
+  el.attachedFilesList.innerHTML = '';
+  if (!state.attachedFiles.length) {
+    el.attachedFilesList.classList.add('hidden');
+    el.attachedFilesList.classList.remove('flex');
+    return;
+  }
+  el.attachedFilesList.classList.remove('hidden');
+  el.attachedFilesList.classList.add('flex');
+  state.attachedFiles.forEach((f, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 border border-indigo-500/30 text-[11px] font-mono';
+    chip.innerHTML = `<span>📄 ${escapeHtml(f.name)}</span><button type="button" class="text-slate-400 hover:text-white cursor-pointer">✕</button>`;
+    chip.querySelector('button').addEventListener('click', () => {
+      state.attachedFiles.splice(idx, 1);
+      renderAttachedFiles();
     });
-    renderVirtualOffice();
+    el.attachedFilesList.appendChild(chip);
+  });
+}
 
-    (snap.logs || []).forEach((logEvt) => appendCliLog(logEvt));
-  } catch {
-    // ignore
+async function handleFileList(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  let added = 0;
+  for (const file of files) {
+    if (file.size > 20 * 1024 * 1024) {
+      showToast(`'${file.name}' 파일이 20MB를 초과합니다.`, 'error');
+      continue;
+    }
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/files/parse', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '문서 분석 실패');
+      state.attachedFiles = state.attachedFiles.filter((x) => x.name !== data.name);
+      state.attachedFiles.push({
+        name: data.name,
+        content: data.content,
+        doc_type: data.doc_type,
+        char_count: data.char_count,
+      });
+      added += 1;
+    } catch (err) {
+      showToast(`'${file.name}': ${err.message}`, 'error');
+    }
+  }
+  renderAttachedFiles();
+  if (added > 0) {
+    showToast(`${added}개 문서 분석·첨부 완료! AI 전 부서가 내용을 바로 읽고 처리합니다.`, 'success');
   }
 }
 
-el.btnBannerConnect.addEventListener('click', openEngineSettings);
+el.btnAttachFiles.addEventListener('click', () => el.fileInputAttach.click());
+el.fileInputAttach.addEventListener('change', async (e) => {
+  await handleFileList(e.target.files);
+  el.fileInputAttach.value = '';
+});
 
-// One-Click Remote Tunnel Modal
-let currentMobileConnectUrl = '';
-
-function renderTunnelModalState(data) {
-  if (data && data.running && data.url) {
-    el.btnTunnelStart.textContent = '✅ 원격 서버 실행 중';
-    el.btnTunnelStart.disabled = true;
-    el.remoteActiveBox.classList.remove('hidden');
-    el.remoteActiveBox.classList.add('flex');
-    el.remoteTunnelUrl.textContent = data.url;
-    el.remoteAccessPin.textContent = data.access_token || '(없음)';
-    currentMobileConnectUrl = data.mobile_url || data.url;
-    el.remoteQrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(currentMobileConnectUrl)}`;
-  } else {
-    el.btnTunnelStart.textContent = '🚀 원클릭 원격 서버 켜기';
-    el.btnTunnelStart.disabled = false;
-    el.remoteActiveBox.classList.add('hidden');
-    el.remoteActiveBox.classList.remove('flex');
-    currentMobileConnectUrl = '';
+// Full-window & Drop-zone Drag-and-Drop support (PDF, Word, Excel, PPTX, CSV, Code)
+let globalDragCounter = 0;
+window.addEventListener('dragenter', (e) => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+    e.preventDefault();
+    globalDragCounter += 1;
+    if (el.globalDropOverlay) {
+      el.globalDropOverlay.classList.remove('hidden');
+      el.globalDropOverlay.classList.add('flex');
+    }
   }
-}
-
-el.btnRemoteConnect.addEventListener('click', async () => {
-  el.modalRemoteConnect.classList.remove('hidden');
-  el.modalRemoteConnect.classList.add('flex');
-  try {
-    const res = await apiFetch('/api/tunnel/status');
-    if (res.ok) renderTunnelModalState(await res.json());
-  } catch {
-    // ignore
+});
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+    e.preventDefault();
+  }
+});
+window.addEventListener('dragleave', (e) => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+    globalDragCounter = Math.max(0, globalDragCounter - 1);
+    if (globalDragCounter === 0 && el.globalDropOverlay) {
+      el.globalDropOverlay.classList.add('hidden');
+      el.globalDropOverlay.classList.remove('flex');
+    }
+  }
+});
+window.addEventListener('drop', async (e) => {
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+    e.preventDefault();
+    globalDragCounter = 0;
+    if (el.globalDropOverlay) {
+      el.globalDropOverlay.classList.add('hidden');
+      el.globalDropOverlay.classList.remove('flex');
+    }
+    await handleFileList(e.dataTransfer.files);
   }
 });
 
-el.btnCloseRemoteModal.addEventListener('click', () => {
-  el.modalRemoteConnect.classList.add('hidden');
-  el.modalRemoteConnect.classList.remove('flex');
-});
-
-el.btnTunnelStart.addEventListener('click', async () => {
-  el.btnTunnelStart.disabled = true;
-  el.btnTunnelStart.textContent = '⏳ 터널 생성 및 자동 등록 중... (약 5초)';
+// ------------------------------------------------------------------
+// 2. Company Memory (Shared Knowledge & Rules)
+// ------------------------------------------------------------------
+async function openCompanyMemoryModal() {
   try {
-    const res = await apiFetch('/api/tunnel/start', { method: 'POST' });
+    const res = await fetch('/api/company-memory');
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || '터널 시작 실패');
-    renderTunnelModalState(data);
-    showToast('원격 연결 및 GitHub Pages 자동 등록이 완료되었습니다!', 'success');
+    el.memCompanyName.value = data.company_name || '';
+    el.memProductsContext.value = data.products_context || '';
+    el.memRulesTone.value = data.rules_and_tone || '';
+    el.modalCompanyMemory.classList.remove('hidden');
+    el.modalCompanyMemory.classList.add('flex');
+  } catch {
+    showToast('회사 지식 설정을 불러오지 못했습니다.', 'error');
+  }
+}
+
+function closeCompanyMemoryModal() {
+  el.modalCompanyMemory.classList.add('hidden');
+  el.modalCompanyMemory.classList.remove('flex');
+}
+
+el.btnCompanyMemory.addEventListener('click', openCompanyMemoryModal);
+el.btnCloseMemoryModal.addEventListener('click', closeCompanyMemoryModal);
+el.btnCancelMemory.addEventListener('click', closeCompanyMemoryModal);
+el.formCompanyMemory.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch('/api/company-memory', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      company_name: el.memCompanyName.value.trim(),
+      products_context: el.memProductsContext.value.trim(),
+      rules_and_tone: el.memRulesTone.value.trim(),
+    }),
+  });
+  if (res.ok) {
+    closeCompanyMemoryModal();
+    showToast('우리 회사 공통 지식 및 보고 규칙이 저장되었습니다!', 'success');
+  } else {
+    showToast('저장에 실패했습니다.', 'error');
+  }
+});
+
+// ------------------------------------------------------------------
+// 3. Single-Staff 1:1 Feedback & Rerun
+// ------------------------------------------------------------------
+async function triggerSingleStaffRerun() {
+  if (!state.activeOutputRoleId) return;
+  if (!state.currentSessionId) {
+    showToast('먼저 프로젝트를 실행하거나 세션을 선택해 주세요.', 'error');
+    return;
+  }
+  const feedback = el.inputStaffFeedback.value.trim();
+  if (!feedback) {
+    showToast('추가/수정 지시사항을 입력해 주세요.', 'error');
+    el.inputStaffFeedback.focus();
+    return;
+  }
+
+  el.btnRerunStaff.disabled = true;
+  el.btnRerunStaff.textContent = '⏳ 재작업 중...';
+  try {
+    const res = await fetch(`/api/projects/${encodeURIComponent(state.currentSessionId)}/rerun-staff`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        role_id: state.activeOutputRoleId,
+        feedback_instruction: feedback,
+        resynthesize_report: true,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '재작업 요청 실패');
+    el.inputStaffFeedback.value = '';
+    setRunningState(true);
+    showToast('1:1 수정 지시가 전달되었습니다. 실시간으로 반영됩니다!', 'success');
   } catch (err) {
-    el.btnTunnelStart.disabled = false;
-    el.btnTunnelStart.textContent = '🚀 원클릭 원격 서버 켜기';
+    showToast(err.message, 'error');
+  } finally {
+    el.btnRerunStaff.disabled = false;
+    el.btnRerunStaff.textContent = '🔄 단독 재작업';
+  }
+}
+
+el.btnRerunStaff.addEventListener('click', triggerSingleStaffRerun);
+el.inputStaffFeedback.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    triggerSingleStaffRerun();
+  }
+});
+
+// ------------------------------------------------------------------
+// 4. Presentation Slide Deck Viewer & Finder Folder Opener
+// ------------------------------------------------------------------
+function parseMarkdownToSlides(markdownText) {
+  const cleaned = (markdownText || '').trim();
+  if (!cleaned) return ['내용이 없습니다.'];
+  // Split by horizontal rules (---) or top/second level headings
+  let chunks = cleaned.split(/\n---+\n/);
+  if (chunks.length <= 1) {
+    chunks = cleaned.split(/\n(?=##?\s+)/);
+  }
+  return chunks.map((c) => c.trim()).filter(Boolean);
+}
+
+function renderCurrentSlide() {
+  if (!state.slides.length) return;
+  const idx = Math.max(0, Math.min(state.currentSlideIndex, state.slides.length - 1));
+  state.currentSlideIndex = idx;
+  el.slideCounter.textContent = `${idx + 1} / ${state.slides.length}`;
+  renderMarkdownWithCopy(el.slideBody, state.slides[idx]);
+  el.btnSlidePrev.disabled = idx === 0;
+  el.btnSlideNext.disabled = idx === state.slides.length - 1;
+}
+
+function openSlideViewer(title, markdownText) {
+  state.slides = parseMarkdownToSlides(markdownText);
+  state.currentSlideIndex = 0;
+  el.slideDeckTitle.textContent = title || '프레젠테이션 슬라이드 뷰어';
+  renderCurrentSlide();
+  el.modalSlideViewer.classList.remove('hidden');
+  el.modalSlideViewer.classList.add('flex');
+}
+
+function closeSlideViewer() {
+  el.modalSlideViewer.classList.add('hidden');
+  el.modalSlideViewer.classList.remove('flex');
+}
+
+el.btnSlideReport.addEventListener('click', () => {
+  openSlideViewer('최종 임원 보고서 — 슬라이드 쇼', state.finalReportMarkdown);
+});
+el.btnSlideStaffOutput.addEventListener('click', () => {
+  openSlideViewer(el.modalOutputTitle.textContent, state.modalOutputMarkdown);
+});
+el.btnCloseSlideModal.addEventListener('click', closeSlideViewer);
+el.btnSlidePrev.addEventListener('click', () => {
+  if (state.currentSlideIndex > 0) {
+    state.currentSlideIndex -= 1;
+    renderCurrentSlide();
+  }
+});
+el.btnSlideNext.addEventListener('click', () => {
+  if (state.currentSlideIndex < state.slides.length - 1) {
+    state.currentSlideIndex += 1;
+    renderCurrentSlide();
+  }
+});
+window.addEventListener('keydown', (e) => {
+  if (el.modalSlideViewer.classList.contains('hidden')) return;
+  if (e.key === 'ArrowLeft' && state.currentSlideIndex > 0) {
+    state.currentSlideIndex -= 1;
+    renderCurrentSlide();
+  } else if (e.key === 'ArrowRight' && state.currentSlideIndex < state.slides.length - 1) {
+    state.currentSlideIndex += 1;
+    renderCurrentSlide();
+  } else if (e.key === 'Escape') {
+    closeSlideViewer();
+  }
+});
+
+el.btnOpenFolder.addEventListener('click', async () => {
+  const sid = state.currentSessionId || 'latest';
+  await fetch(`/api/projects/${encodeURIComponent(sid)}/open-folder`, { method: 'POST' });
+  showToast('Finder에서 프로젝트 폴더를 열었습니다.', 'info');
+});
+
+// ------------------------------------------------------------------
+// 5. Multimedia & Google Creative Studio Hub
+// ------------------------------------------------------------------
+let currentMediaBundle = null;
+let activeStudioFeature = null;
+
+async function runStudioFeature(feature, regenerate = false) {
+  if (!state.currentSessionId) return;
+  activeStudioFeature = feature;
+  document.querySelectorAll('[data-studio-feature]').forEach((b) => {
+    const isAct = b.getAttribute('data-studio-feature') === feature;
+    b.classList.toggle('ring-2', isAct);
+    b.classList.toggle('ring-indigo-400/70', isAct);
+  });
+
+  el.studioFeatureStage.classList.remove('hidden');
+  el.btnStudioRegenerate.classList.remove('hidden');
+  el.studioFeatureStage.innerHTML = `<div class="py-8 text-center text-xs text-slate-400">⏳ AI가 선택한 스튜디오 콘텐츠를 자동 생성하고 있습니다...</div>`;
+
+  try {
+    const url = `/api/history/${encodeURIComponent(state.currentSessionId)}/studio/generate/${encodeURIComponent(feature)}${regenerate ? '?regenerate=true' : ''}`;
+    const res = await fetch(url, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '스튜디오 생성 실패');
+    renderStudioFeatureResult(data);
+  } catch (err) {
+    el.studioFeatureStage.innerHTML = `<div class="py-6 text-center text-xs text-rose-300">오류: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderStudioFeatureResult(data) {
+  const sid = encodeURIComponent(state.currentSessionId);
+  const feat = data.feature;
+
+  if (feat === 'audio_overview') {
+    const audioUrl = data.audio_filename
+      ? `/api/history/${sid}/media/file/${encodeURIComponent(data.audio_filename)}?t=${Date.now()}`
+      : '';
+    const turnsHtml = (data.dialogue || [])
+      .map(
+        (t, i) => `
+      <div class="rounded-lg p-2.5 text-xs ${i % 2 === 0 ? 'bg-indigo-500/10 border border-indigo-400/20' : 'bg-white/[0.04] border border-white/[0.06]'}">
+        <span class="font-semibold ${i % 2 === 0 ? 'text-indigo-300' : 'text-sky-300'} mr-2">${escapeHtml(t.speaker || '진행자')}</span>
+        <span class="text-slate-200 leading-relaxed">${escapeHtml(t.text || '')}</span>
+      </div>`
+      )
+      .join('');
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h5 class="text-sm font-semibold text-white">🎙️ ${escapeHtml(data.title || 'AI 오디오 오버뷰')}</h5>
+          <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(data.summary || '')}</p>
+        </div>
+        ${audioUrl ? `<a href="${audioUrl}" download="${escapeHtml(data.audio_filename)}" class="px-2.5 py-1 rounded-lg text-xs bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">⬇️ 오디오 다운로드</a>` : ''}
+      </div>
+      ${audioUrl ? `<audio controls src="${audioUrl}" class="w-full"></audio>` : ''}
+      <div class="flex flex-col gap-2 max-h-[260px] overflow-y-auto pr-1">${turnsHtml}</div>
+    `;
+    return;
+  }
+
+  if (feat === 'slide_deck') {
+    const cards = (data.slides || [])
+      .map((s) => {
+        const u = `/api/history/${sid}/media/file/${encodeURIComponent(s.filename)}?t=${Date.now()}`;
+        return `<a href="${u}" download="${escapeHtml(s.filename)}" class="rounded-lg overflow-hidden border border-white/[0.08] bg-card hover:border-indigo-400/50 transition"><img src="${u}" class="w-full aspect-video object-cover" /><div class="px-2 py-1 text-[11px] text-slate-300 truncate">${s.index}. ${escapeHtml(s.title)}</div></a>`;
+      })
+      .join('');
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h5 class="text-sm font-semibold text-white">🎞️ ${escapeHtml(data.title || '슬라이드 자료')} (${(data.slides || []).length}장)</h5>
+        <a href="/api/history/${sid}/pptx" class="px-3 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-200 border border-amber-400/30">📊 .pptx 다운로드</a>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">${cards}</div>
+    `;
+    return;
+  }
+
+  if (feat === 'video_overview') {
+    const vUrl = `/api/history/${sid}/media/file/${encodeURIComponent(data.filename)}?t=${Date.now()}`;
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h5 class="text-sm font-semibold text-white">🎬 ${escapeHtml(data.title || '동영상 개요')} (1080p 한국어 음성)</h5>
+        <a href="${vUrl}" download="${escapeHtml(data.filename)}" class="px-3 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">⬇️ MP4 다운로드</a>
+      </div>
+      <video controls src="${vUrl}" class="w-full max-h-[340px] rounded-xl bg-black border border-white/[0.08]"></video>
+    `;
+    return;
+  }
+
+  if (feat === 'mindmap') {
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h5 class="text-sm font-semibold text-white">🧠 ${escapeHtml(data.title || '마인드맵')}</h5>
+        <button type="button" id="btn-copy-mindmap-src" class="px-2.5 py-1 rounded-lg text-xs bg-white/[0.06] text-slate-200 cursor-pointer">코드 복사</button>
+      </div>
+      <div id="studio-mindmap-canvas" class="mermaid p-4 rounded-xl bg-card border border-white/[0.07] overflow-x-auto flex justify-center"></div>
+    `;
+    const canvas = document.getElementById('studio-mindmap-canvas');
+    canvas.textContent = data.mermaid || '';
+    document.getElementById('btn-copy-mindmap-src').addEventListener('click', () => copyToClipboard(data.mermaid || '', '마인드맵 코드가 복사되었습니다.'));
+    if (window.mermaid) {
+      try {
+        window.mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' });
+        window.mermaid.run({ nodes: [canvas] });
+      } catch {}
+    }
+    return;
+  }
+
+  if (feat === 'report') {
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h5 class="text-sm font-semibold text-white">📑 ${escapeHtml(data.title || '보고서')}</h5>
+        <div class="flex items-center gap-1.5">
+          <a href="/api/history/${sid}/docx" class="px-2.5 py-1 rounded-lg text-xs bg-sky-500/20 text-sky-200 border border-sky-400/30">📝 DOCX</a>
+          <a href="/api/history/${sid}/html" class="px-2.5 py-1 rounded-lg text-xs bg-white/[0.06] text-slate-200 border border-white/[0.08]">🌐 PDF/HTML</a>
+        </div>
+      </div>
+      <div id="studio-report-md" class="markdown-body max-h-[340px] overflow-y-auto p-3 rounded-xl bg-card border border-white/[0.07]"></div>
+    `;
+    renderMarkdownWithCopy(document.getElementById('studio-report-md'), data.markdown || '');
+    return;
+  }
+
+  if (feat === 'flashcards') {
+    const cards = data.cards || [];
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h5 class="text-sm font-semibold text-white">🃏 ${escapeHtml(data.title || '플래시카드')} (${cards.length}장 · 클릭하여 뒤집기)</h5>
+      </div>
+      <div id="studio-flashcards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    `;
+    const grid = document.getElementById('studio-flashcards-grid');
+    cards.forEach((c, idx) => {
+      let flipped = false;
+      const cardEl = document.createElement('div');
+      cardEl.className = 'rounded-xl p-4 border border-white/[0.08] bg-card hover:border-amber-400/40 transition cursor-pointer flex flex-col gap-2 min-h-[110px] justify-between';
+      const renderFace = () => {
+        cardEl.innerHTML = `
+          <div class="flex items-center justify-between text-[10px] font-mono">
+            <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">${escapeHtml(c.tag || `카드 ${idx + 1}`)}</span>
+            <span class="text-slate-500">${flipped ? '정답 (클릭해 질문 보기)' : '질문 (클릭해 정답 보기)'}</span>
+          </div>
+          <p class="text-xs leading-relaxed ${flipped ? 'text-emerald-200' : 'text-white font-medium'}">${escapeHtml(flipped ? c.back : c.front)}</p>
+        `;
+      };
+      renderFace();
+      cardEl.addEventListener('click', () => {
+        flipped = !flipped;
+        renderFace();
+      });
+      grid.appendChild(cardEl);
+    });
+    return;
+  }
+
+  if (feat === 'quiz') {
+    const questions = data.questions || [];
+    el.studioFeatureStage.innerHTML = `
+      <h5 class="text-sm font-semibold text-white">❓ ${escapeHtml(data.title || '이해도 점검 퀴즈')} (${questions.length}문항)</h5>
+      <div id="studio-quiz-list" class="flex flex-col gap-3 max-h-[380px] overflow-y-auto pr-1"></div>
+    `;
+    const qList = document.getElementById('studio-quiz-list');
+    questions.forEach((q, qi) => {
+      const qBox = document.createElement('div');
+      qBox.className = 'rounded-xl p-3.5 border border-white/[0.08] bg-card flex flex-col gap-2';
+      qBox.innerHTML = `<div class="text-xs font-semibold text-white">Q${qi + 1}. ${escapeHtml(q.question || '')}</div>`;
+      const optWrap = document.createElement('div');
+      optWrap.className = 'grid grid-cols-1 sm:grid-cols-2 gap-1.5';
+      const feedbackEl = document.createElement('div');
+      feedbackEl.className = 'hidden text-xs rounded-lg p-2 mt-1';
+
+      (q.options || []).forEach((opt, oi) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'text-left px-3 py-2 rounded-lg text-xs bg-obsidian/70 hover:bg-white/[0.08] border border-white/[0.08] text-slate-200 transition cursor-pointer';
+        btn.textContent = `${oi + 1}. ${opt}`;
+        btn.addEventListener('click', () => {
+          const correct = oi === q.answer_index;
+          feedbackEl.classList.remove('hidden');
+          feedbackEl.className = `text-xs rounded-lg p-2.5 mt-1 ${correct ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/30' : 'bg-rose-500/15 text-rose-200 border border-rose-400/30'}`;
+          feedbackEl.textContent = `${correct ? '✅ 정답입니다!' : `❌ 아쉽습니다! 정답은 ${(q.answer_index ?? 0) + 1}번입니다.`} ${q.explanation || ''}`;
+        });
+        optWrap.appendChild(btn);
+      });
+      qBox.appendChild(optWrap);
+      qBox.appendChild(feedbackEl);
+      qList.appendChild(qBox);
+    });
+    return;
+  }
+
+  if (feat === 'infographic') {
+    const imgUrl = `/api/history/${sid}/media/file/${encodeURIComponent(data.filename)}?t=${Date.now()}`;
+    el.studioFeatureStage.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h5 class="text-sm font-semibold text-white">📊 ${escapeHtml(data.title || '인포그래픽')} (1600×1200 PNG)</h5>
+        <a href="${imgUrl}" download="${escapeHtml(data.filename)}" class="px-3 py-1 rounded-lg text-xs font-medium bg-orange-500/20 text-orange-200 border border-orange-400/30">⬇️ 인포그래픽 다운로드</a>
+      </div>
+      <img src="${imgUrl}" alt="Infographic" class="w-full rounded-xl border border-white/[0.08]" />
+    `;
+  }
+}
+
+document.querySelectorAll('[data-studio-feature]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    runStudioFeature(btn.getAttribute('data-studio-feature'), false);
+  });
+});
+
+el.btnStudioRegenerate.addEventListener('click', () => {
+  if (activeStudioFeature) runStudioFeature(activeStudioFeature, true);
+});
+
+function closeMediaStudio() {
+  el.modalMediaStudio.classList.add('hidden');
+  el.modalMediaStudio.classList.remove('flex');
+}
+
+function renderMediaBundle(bundle) {
+  currentMediaBundle = bundle;
+  const sid = encodeURIComponent(bundle.session_id);
+
+  // NotebookLM
+  el.nlmPromptPreview.textContent = (bundle.notebooklm && bundle.notebooklm.audio_overview_prompt) || '-';
+
+  // Existing MP4 video
+  if (bundle.video && bundle.video.filename) {
+    const vUrl = `/api/history/${sid}/media/file/${encodeURIComponent(bundle.video.filename)}?t=${Date.now()}`;
+    el.mediaVideoPlayer.src = vUrl;
+    el.mediaVideoPlayerWrap.classList.remove('hidden');
+    el.btnDownloadVideo.href = vUrl;
+    el.btnDownloadVideo.download = bundle.video.filename;
+    el.btnDownloadVideo.classList.remove('hidden');
+    el.btnGenerateVideo.textContent = '🔄 MP4 영상 다시 제작';
+  } else {
+    el.mediaVideoPlayerWrap.classList.add('hidden');
+    el.btnDownloadVideo.classList.add('hidden');
+    el.btnGenerateVideo.textContent = '🎬 MP4 영상 제작 시작';
+  }
+
+  // Rendered PNG slides
+  const slides = bundle.slides || [];
+  el.mediaSlidesCount.textContent = `${slides.length}장 (1920×1080)`;
+  el.mediaSlidesGrid.innerHTML = '';
+  slides.forEach((s) => {
+    const imgUrl = `/api/history/${sid}/media/file/${encodeURIComponent(s.filename)}?t=${Date.now()}`;
+    const card = document.createElement('a');
+    card.href = imgUrl;
+    card.download = s.filename;
+    card.className = 'group rounded-lg overflow-hidden border border-white/[0.08] bg-obsidian/80 hover:border-indigo-400/50 transition flex flex-col';
+    card.innerHTML = `
+      <img src="${imgUrl}" alt="${escapeHtml(s.title)}" class="w-full aspect-video object-cover" loading="lazy" />
+      <div class="px-2 py-1.5 text-[10px] text-slate-300 truncate flex items-center justify-between">
+        <span class="truncate">${s.index}. ${escapeHtml(s.title)}</span>
+        <span class="text-indigo-300 shrink-0 ml-1">⬇</span>
+      </div>
+    `;
+    el.mediaSlidesGrid.appendChild(card);
+  });
+
+  // Google Image Prompts
+  el.mediaImagePrompts.innerHTML = '';
+  (bundle.image_prompts || []).forEach((item) => {
+    const box = document.createElement('div');
+    box.className = 'rounded-lg bg-obsidian/70 border border-white/[0.06] p-2.5 flex flex-col gap-1.5';
+    box.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-semibold text-slate-200 truncate">슬라이드 ${item.slide_index}. ${escapeHtml(item.slide_title)}</span>
+        <button type="button" class="text-[10px] px-2 py-0.5 rounded bg-white/[0.06] hover:bg-indigo-500/30 text-indigo-200 cursor-pointer shrink-0">프롬프트 복사</button>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(item.prompt_en)}</p>
+    `;
+    box.querySelector('button').addEventListener('click', () => {
+      copyToClipboard(item.prompt_en, 'Google 이미지 프롬프트가 복사되었습니다!');
+    });
+    el.mediaImagePrompts.appendChild(box);
+  });
+
+  // Google Video Prompts (Flow / Veo)
+  el.mediaVideoPrompts.innerHTML = '';
+  (bundle.video_prompts || []).forEach((item) => {
+    const box = document.createElement('div');
+    box.className = 'rounded-lg bg-obsidian/70 border border-white/[0.06] p-2.5 flex flex-col gap-1.5';
+    box.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-semibold text-slate-200 truncate">${escapeHtml(item.scene)}</span>
+        <button type="button" class="text-[10px] px-2 py-0.5 rounded bg-white/[0.06] hover:bg-violet-500/30 text-violet-200 cursor-pointer shrink-0">프롬프트 복사</button>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(item.prompt)}</p>
+    `;
+    box.querySelector('button').addEventListener('click', () => {
+      copyToClipboard(item.prompt, 'Google Flow/Veo 영상 프롬프트가 복사되었습니다!');
+    });
+    el.mediaVideoPrompts.appendChild(box);
+  });
+}
+
+async function openMediaStudio() {
+  if (!state.currentSessionId) {
+    showToast('완료된 보고서에서 미디어 스튜디오를 열 수 있습니다.', 'info');
+    return;
+  }
+  el.modalMediaStudio.classList.remove('hidden');
+  el.modalMediaStudio.classList.add('flex');
+  el.mediaStudioLoading.classList.remove('hidden');
+  el.mediaStudioBody.classList.add('hidden');
+
+  try {
+    const res = await fetch(`/api/history/${encodeURIComponent(state.currentSessionId)}/media/bundle`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '미디어 패키지 생성 실패');
+    renderMediaBundle(data);
+    el.mediaStudioLoading.classList.add('hidden');
+    el.mediaStudioBody.classList.remove('hidden');
+  } catch (err) {
+    closeMediaStudio();
     showToast(err.message, 'error');
   }
+}
+
+el.btnMediaStudio.addEventListener('click', openMediaStudio);
+el.btnCloseMediaStudio.addEventListener('click', closeMediaStudio);
+
+el.btnCopyNlmPrompt.addEventListener('click', () => {
+  const txt = currentMediaBundle && currentMediaBundle.notebooklm ? currentMediaBundle.notebooklm.audio_overview_prompt : '';
+  if (txt) copyToClipboard(txt, 'NotebookLM 오디오 오버뷰 프롬프트가 복사되었습니다!');
 });
 
-el.btnTunnelStop.addEventListener('click', async () => {
-  const res = await apiFetch('/api/tunnel/stop', { method: 'POST' });
-  if (res.ok) renderTunnelModalState(await res.json());
-  showToast('원격 연결이 종료되었습니다.', 'info');
+el.btnOpenNotebookLm.addEventListener('click', async () => {
+  if (!state.currentSessionId) return;
+  const txt = currentMediaBundle && currentMediaBundle.notebooklm ? currentMediaBundle.notebooklm.audio_overview_prompt : '';
+  if (txt) {
+    try { await navigator.clipboard.writeText(txt); } catch {}
+  }
+  await fetch(`/api/history/${encodeURIComponent(state.currentSessionId)}/media/open-external`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ studio: 'notebooklm', reveal_media_dir: true }),
+  });
+  showToast('NotebookLM과 소스 폴더를 열었습니다! notebooklm_source.md를 드래그해 올리세요.', 'success');
 });
 
-el.btnCopyMobileUrl.addEventListener('click', () => {
-  if (currentMobileConnectUrl) {
-    copyToClipboard(currentMobileConnectUrl, '원클릭 모바일 접속 링크가 복사되었습니다!');
+document.querySelectorAll('[data-open-studio]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    if (!state.currentSessionId) return;
+    const studio = btn.getAttribute('data-open-studio');
+    await fetch(`/api/history/${encodeURIComponent(state.currentSessionId)}/media/open-external`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studio, reveal_media_dir: false }),
+    });
+    showToast(`Google ${studio.toUpperCase()} 스튜디오를 브라우저에서 열었습니다!`, 'info');
+  });
+});
+
+el.btnGenerateVideo.addEventListener('click', async () => {
+  if (!state.currentSessionId) return;
+  el.btnGenerateVideo.disabled = true;
+  el.btnGenerateVideo.textContent = '⏳ 한국어 음성 + 1080p MP4 합성 중...';
+  try {
+    const res = await fetch(`/api/history/${encodeURIComponent(state.currentSessionId)}/media/video`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'MP4 영상 생성 실패');
+    const sid = encodeURIComponent(state.currentSessionId);
+    const vUrl = `/api/history/${sid}/media/file/${encodeURIComponent(data.filename)}?t=${Date.now()}`;
+    el.mediaVideoPlayer.src = vUrl;
+    el.mediaVideoPlayerWrap.classList.remove('hidden');
+    el.btnDownloadVideo.href = vUrl;
+    el.btnDownloadVideo.download = data.filename;
+    el.btnDownloadVideo.classList.remove('hidden');
+    showToast(`1080p 한국어 음성 브리핑 영상(${data.slide_count}장) 완성!`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    el.btnGenerateVideo.disabled = false;
+    el.btnGenerateVideo.textContent = '🔄 MP4 영상 다시 제작';
   }
 });
 
-// Mobile section switcher
-function switchMobileSection(target) {
-  document.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-mobile-tab') === target);
-  });
-  el.sectionCommand.classList.toggle('mobile-hidden-section', target !== 'command');
-  el.sectionOffice.classList.toggle('mobile-hidden-section', target !== 'office');
-  el.sectionReport.classList.toggle('mobile-hidden-section', target !== 'report');
+// ------------------------------------------------------------------
+// 6. Work Departments & AI Chat Department Builder
+// ------------------------------------------------------------------
+let departmentsList = [];
+let deptChatHistory = [];
+let deptChatDraft = null;
+
+async function loadDepartments() {
+  try {
+    const res = await fetch('/api/departments');
+    departmentsList = await res.json();
+    renderDepartmentList();
+  } catch {
+    // ignore
+  }
 }
 
-document.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
-  btn.addEventListener('click', () => switchMobileSection(btn.getAttribute('data-mobile-tab')));
+function renderDepartmentList() {
+  if (!el.departmentList) return;
+  el.departmentList.innerHTML = '';
+  departmentsList.forEach((dept) => {
+    const chip = document.createElement('div');
+    chip.className = `inline-flex items-center gap-1.5 rounded-lg border text-[11px] transition ${
+      dept.is_custom
+        ? 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/25'
+        : 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.09]'
+    }`;
+
+    const labelBtn = document.createElement('button');
+    labelBtn.type = 'button';
+    labelBtn.className = 'px-2.5 py-1 flex items-center gap-1 cursor-pointer';
+    labelBtn.title = dept.description || dept.name;
+    const cleanName = dept.is_custom ? `${dept.icon || '🏛️'} ${dept.name}` : dept.name;
+    labelBtn.innerHTML = `<span>${escapeHtml(cleanName)}</span><span class="text-[10px] font-mono opacity-70">(${dept.staff_count})</span>`;
+    labelBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch(`/api/departments/${encodeURIComponent(dept.id)}/activate`, { method: 'POST' });
+        if (!res.ok) throw new Error('부서 전환 실패');
+        await loadStaff();
+        showToast(`'${dept.name}' 부서로 전환되었습니다!`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    chip.appendChild(labelBtn);
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'px-1.5 py-1 text-slate-400 hover:text-indigo-200 cursor-pointer';
+    editBtn.title = '이 부서 구성 수정';
+    editBtn.textContent = '✎';
+    editBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        const res = await fetch(`/api/departments/${encodeURIComponent(dept.id)}`);
+        if (!res.ok) throw new Error('부서 정보를 불러오지 못했습니다.');
+        const detail = await res.json();
+        openDeptBuilder(detail);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    chip.appendChild(editBtn);
+
+    if (dept.is_custom) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'pr-2 text-slate-400 hover:text-rose-300 cursor-pointer';
+      delBtn.title = '커스텀 부서 삭제';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!confirm(`'${dept.name}' 부서를 삭제할까요?`)) return;
+        await fetch(`/api/departments/${encodeURIComponent(dept.id)}`, { method: 'DELETE' });
+        await loadDepartments();
+        showToast('부서가 삭제되었습니다.', 'info');
+      });
+      chip.appendChild(delBtn);
+    }
+
+    el.departmentList.appendChild(chip);
+  });
+}
+
+function renderDeptChatMessages() {
+  el.deptChatMessages.innerHTML = '';
+  deptChatHistory.forEach((m) => {
+    const isUser = m.role === 'user';
+    const bubble = document.createElement('div');
+    bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+      isUser
+        ? 'ml-auto bg-indigo-500 text-white'
+        : 'mr-auto bg-card border border-white/[0.08] text-slate-200'
+    }`;
+    bubble.textContent = m.content;
+    el.deptChatMessages.appendChild(bubble);
+  });
+  el.deptChatMessages.scrollTop = el.deptChatMessages.scrollHeight;
+}
+
+function renderDeptDraft() {
+  if (!deptChatDraft || !Array.isArray(deptChatDraft.staff) || !deptChatDraft.staff.length) {
+    el.deptDraftCard.classList.add('hidden');
+    return;
+  }
+  el.deptDraftCard.classList.remove('hidden');
+  if (el.deptDraftIconInput) el.deptDraftIconInput.value = deptChatDraft.icon || '🏛️';
+  if (el.deptDraftNameInput) el.deptDraftNameInput.value = deptChatDraft.name || '새 업무 부서';
+  if (el.deptDraftDescInput) el.deptDraftDescInput.value = deptChatDraft.description || '';
+  el.deptDraftStaffList.innerHTML = '';
+  deptChatDraft.staff.forEach((s) => {
+    const item = document.createElement('div');
+    item.className = 'rounded-lg bg-obsidian/70 border border-white/[0.07] px-2.5 py-1.5 text-[11px] flex items-center gap-2';
+    item.innerHTML = `
+      <span>${escapeHtml(s.avatar || '🤖')}</span>
+      <div class="min-w-0">
+        <div class="font-semibold text-slate-100 truncate">${escapeHtml(s.name || s.id)}</div>
+        <div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.expertise || s.role || '')}</div>
+      </div>
+    `;
+    el.deptDraftStaffList.appendChild(item);
+  });
+}
+
+function populateDeptBuilderModelOptions() {
+  if (!el.deptBuilderModel) return;
+  const cfg = state.globalConfig || {};
+  const defaultLabel = cfg.engine === 'ollama' ? `💻 ${cfg.ollama_model}` : `⚡ ${cfg.agy_model || 'gemini-4-neon-medium'}`;
+  el.deptBuilderModel.innerHTML = `<option value="">전역 기본 모델 (${defaultLabel})</option>`;
+
+  const agyList = state.agyModels.length
+    ? state.agyModels
+    : [
+        { id: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)' },
+        { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+        { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
+        { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
+        { id: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)' },
+      ];
+  const agyGrp = document.createElement('optgroup');
+  agyGrp.label = '⚡ Google Antigravity (API 키 불필요)';
+  agyList.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = `agy::${m.id}`;
+    opt.textContent = `⚡ ${m.label} (${m.id})`;
+    agyGrp.appendChild(opt);
+  });
+  el.deptBuilderModel.appendChild(agyGrp);
+
+  const ollamaList = state.ollamaModels.length ? state.ollamaModels : ['gemma4:latest'];
+  const olGrp = document.createElement('optgroup');
+  olGrp.label = '💻 Ollama 로컬 (무료·오프라인)';
+  ollamaList.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = `ollama::${m}`;
+    opt.textContent = `💻 ${m}`;
+    olGrp.appendChild(opt);
+  });
+  el.deptBuilderModel.appendChild(olGrp);
+}
+
+function getSelectedDeptModelChoice() {
+  const raw = (el.deptBuilderModel && el.deptBuilderModel.value) || '';
+  if (raw.includes('::')) {
+    const [engine, model] = raw.split('::');
+    return { engine, model, label: `${engine === 'ollama' ? '💻' : '⚡'} ${model}` };
+  }
+  const cfg = state.globalConfig || {};
+  const engine = cfg.engine || 'agy';
+  const model = engine === 'ollama' ? (cfg.ollama_model || 'gemma4:latest') : (cfg.agy_model || 'gemini-4-neon-medium');
+  return { engine: '', model: '', label: `${engine === 'ollama' ? '💻' : '⚡'} ${model}` };
+}
+
+function openDeptBuilder(existingDept = null) {
+  populateDeptBuilderModelOptions();
+  el.deptActiveModelStatus.classList.add('hidden');
+  if (existingDept) {
+    deptChatDraft = {
+      id: existingDept.id || '',
+      name: existingDept.name || '',
+      icon: existingDept.icon || '🏛️',
+      description: existingDept.description || '',
+      staff: existingDept.staff || [],
+    };
+    deptChatHistory = [
+      {
+        role: 'assistant',
+        content: `'${existingDept.name}' 부서를 수정 중입니다! ✏️\n채팅으로 "직원 1명 더 추가해줘", "특정 직원 역할을 바꿔줘"라고 요청하거나, 아래에서 부서 이름·설명·모델을 바로 수정해 저장할 수 있습니다.`,
+      },
+    ];
+  } else {
+    deptChatDraft = null;
+    deptChatHistory = [
+      {
+        role: 'assistant',
+        content: '어떤 업무를 전담할 부서를 새로 만들고 싶으신가요? 😊\n예: "유튜브 쇼츠 기획·대본·썸네일 부서 만들어줘", "부동산 투자 분석 및 리포트 부서 구성해줘"',
+      },
+    ];
+  }
+  renderDeptChatMessages();
+  renderDeptDraft();
+  el.modalDeptBuilder.classList.remove('hidden');
+  el.modalDeptBuilder.classList.add('flex');
+  el.deptChatInput.focus();
+}
+
+function closeDeptBuilder() {
+  el.modalDeptBuilder.classList.add('hidden');
+  el.modalDeptBuilder.classList.remove('flex');
+}
+
+async function sendDeptBuilderChat() {
+  const text = el.deptChatInput.value.trim();
+  if (!text) return;
+  el.deptChatInput.value = '';
+  deptChatHistory.push({ role: 'user', content: text });
+  renderDeptChatMessages();
+
+  const choice = getSelectedDeptModelChoice();
+  el.btnDeptChatSend.disabled = true;
+  el.btnDeptChatSend.textContent = '설계 중...';
+  el.deptActiveModelStatus.classList.remove('hidden');
+  el.deptActiveModelText.textContent = `현재 [${choice.label}] 모델이 부서 구성을 분석·설계하고 있습니다...`;
+
+  try {
+    const res = await fetch('/api/departments/assistant-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: deptChatHistory,
+        current_draft: deptChatDraft,
+        engine_override: choice.engine || null,
+        model_override: choice.model || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'AI 부서 설계 실패');
+    const usedTag = data.used_model ? `[${data.used_engine === 'ollama' ? '💻' : '⚡'} ${data.used_model}] ` : '';
+    deptChatHistory.push({ role: 'assistant', content: `${usedTag}${data.reply || '부서 초안을 구성했습니다!'}` });
+    if (data.department_draft) {
+      deptChatDraft = data.department_draft;
+      renderDeptDraft();
+    }
+    renderDeptChatMessages();
+  } catch (err) {
+    deptChatHistory.push({ role: 'assistant', content: `오류: ${err.message}` });
+    renderDeptChatMessages();
+  } finally {
+    el.btnDeptChatSend.disabled = false;
+    el.btnDeptChatSend.textContent = '전송';
+    el.deptActiveModelStatus.classList.add('hidden');
+    el.deptChatInput.focus();
+  }
+}
+
+el.btnCreateDept.addEventListener('click', () => openDeptBuilder(null));
+el.btnCloseDeptModal.addEventListener('click', closeDeptBuilder);
+el.btnDeptChatSend.addEventListener('click', sendDeptBuilderChat);
+el.deptChatInput.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!el.btnDeptChatSend.disabled) sendDeptBuilderChat();
+  }
 });
 
-switchMobileSection('command');
+el.btnDeptSaveActivate.addEventListener('click', async () => {
+  if (!deptChatDraft) return;
+  el.btnDeptSaveActivate.disabled = true;
+  try {
+    const choice = getSelectedDeptModelChoice();
+    const applyToStaff = Boolean(el.deptApplyModelStaff && el.deptApplyModelStaff.checked && choice.model);
+    const staffPayload = (deptChatDraft.staff || []).map((s) => ({
+      ...s,
+      engine_override: applyToStaff ? choice.engine : (s.engine_override || ''),
+      model_override: applyToStaff ? choice.model : (s.model_override || ''),
+    }));
+    const editedPayload = {
+      ...deptChatDraft,
+      icon: (el.deptDraftIconInput && el.deptDraftIconInput.value.trim()) || deptChatDraft.icon || '🏛️',
+      name: (el.deptDraftNameInput && el.deptDraftNameInput.value.trim()) || deptChatDraft.name || '새 업무 부서',
+      description: (el.deptDraftDescInput && el.deptDraftDescInput.value.trim()) || deptChatDraft.description || '',
+      staff: staffPayload,
+      activate: true,
+    };
+    const res = await fetch('/api/departments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(editedPayload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '부서 저장 실패');
+    closeDeptBuilder();
+    await Promise.all([loadDepartments(), loadStaff()]);
+    showToast(`'${data.name}' 부서가 신설되어 즉시 투입되었습니다!`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    el.btnDeptSaveActivate.disabled = false;
+  }
+});
+
+// ------------------------------------------------------------------
+// 7. Overnight Queue & Autonomous Autopilot Scheduler
+// ------------------------------------------------------------------
+let autopilotData = { state: {}, queue: [], schedules: [] };
+const WEEKDAY_KR = ['월', '화', '수', '목', '금', '토', '일'];
+
+function populateAutopilotDeptSelects() {
+  [el.queueDeptSelect, el.schedDeptSelect].forEach((sel) => {
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">현재 부서 사용</option>';
+    departmentsList.forEach((d) => {
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = d.is_custom ? `${d.icon || '🏛️'} ${d.name}` : d.name;
+      sel.appendChild(opt);
+    });
+    if (prev) sel.value = prev;
+  });
+}
+
+function renderAutopilotModal() {
+  const st = autopilotData.state || {};
+  const queue = autopilotData.queue || [];
+  const schedules = autopilotData.schedules || [];
+
+  const activeSchedCount = schedules.filter((s) => s.enabled).length;
+  const pendingQueueCount = queue.filter((q) => q.status === 'pending' || q.status === 'running').length;
+  const isActive = Boolean(st.queue_runner_enabled || activeSchedCount > 0);
+  if (el.autopilotBadge) {
+    el.autopilotBadge.classList.toggle('hidden', !isActive);
+    el.autopilotBadge.textContent = st.queue_runner_enabled
+      ? `야간 ${pendingQueueCount}`
+      : `정기 ${activeSchedCount}`;
+  }
+
+  if (el.chkKeepAwake) el.chkKeepAwake.checked = st.keep_mac_awake !== false;
+  if (el.btnToggleQueueRunner) {
+    el.btnToggleQueueRunner.textContent = st.queue_runner_enabled
+      ? '⏹ 야간 가동 중지'
+      : '🌙 야간 자율 가동 시작';
+    el.btnToggleQueueRunner.className = st.queue_runner_enabled
+      ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer'
+      : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer';
+  }
+
+  // Queue list
+  if (el.autopilotQueueList) {
+    el.autopilotQueueList.innerHTML = '';
+    if (!queue.length) {
+      el.autopilotQueueList.innerHTML = '<div class="text-center text-xs text-slate-500 py-4">대기열에 등록된 작업이 없습니다. 퇴근 전 할 일을 추가해 보세요!</div>';
+    } else {
+      queue.forEach((q) => {
+        const badgeMap = {
+          pending: 'bg-white/[0.06] text-slate-300',
+          running: 'bg-amber-500/20 text-amber-200 animate-pulse',
+          done: 'bg-emerald-500/20 text-emerald-200',
+          error: 'bg-rose-500/20 text-rose-200',
+        };
+        const labelMap = { pending: '대기', running: '진행 중', done: '완료 ✓', error: '오류' };
+        const row = document.createElement('div');
+        row.className = 'rounded-lg bg-obsidian/70 border border-white/[0.07] px-3 py-2 flex items-center justify-between gap-2 text-xs';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${badgeMap[q.status] || ''}">${labelMap[q.status] || q.status}</span>
+              <span class="text-slate-100 truncate">${escapeHtml(q.instruction)}</span>
+            </div>
+            ${q.session_id ? `<div class="text-[10px] text-emerald-300 font-mono mt-0.5">완료 보고서: ${escapeHtml(q.session_id)} (PPTX/DOCX 자동 저장됨)</div>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${q.session_id ? `<button type="button" data-open-sid="${escapeHtml(q.session_id)}" class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] cursor-pointer">열기</button>` : ''}
+            <button type="button" data-del-q="${escapeHtml(q.id)}" class="text-slate-400 hover:text-rose-300 px-1 cursor-pointer">✕</button>
+          </div>
+        `;
+        const openBtn = row.querySelector('[data-open-sid]');
+        if (openBtn) {
+          openBtn.addEventListener('click', () => {
+            closeAutopilotModal();
+            restoreHistorySession(q.session_id, true);
+          });
+        }
+        row.querySelector('[data-del-q]').addEventListener('click', async () => {
+          await fetch(`/api/autopilot/queue/${encodeURIComponent(q.id)}`, { method: 'DELETE' });
+          await loadAutopilot();
+        });
+        el.autopilotQueueList.appendChild(row);
+      });
+    }
+  }
+
+  // Schedules list
+  if (el.autopilotSchedulesList) {
+    el.autopilotSchedulesList.innerHTML = '';
+    if (!schedules.length) {
+      el.autopilotSchedulesList.innerHTML = '<div class="text-center text-xs text-slate-500 py-4">등록된 정기 스케줄이 없습니다.</div>';
+    } else {
+      schedules.forEach((sc) => {
+        const timing =
+          sc.schedule_type === 'weekly'
+            ? `매주 ${WEEKDAY_KR[sc.weekday || 0]}요일 ${sc.time_hhmm}`
+            : sc.schedule_type === 'interval'
+              ? `매 ${sc.interval_min}분마다`
+              : `매일 ${sc.time_hhmm}`;
+        const row = document.createElement('div');
+        row.className = 'rounded-lg bg-obsidian/70 border border-white/[0.07] px-3 py-2.5 flex items-center justify-between gap-2 text-xs';
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/20 text-indigo-200">${escapeHtml(timing)}</span>
+              <span class="font-semibold text-white truncate">${escapeHtml(sc.name)}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(sc.instruction)}</div>
+            ${sc.last_run_at ? `<div class="text-[10px] text-emerald-300/80 font-mono mt-0.5">최근 실행: ${escapeHtml(sc.last_run_at)}</div>` : ''}
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" data-toggle-sc="${escapeHtml(sc.id)}" class="sr-only peer" ${sc.enabled ? 'checked' : ''}>
+              <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+            <button type="button" data-del-sc="${escapeHtml(sc.id)}" class="text-slate-400 hover:text-rose-300 px-1 cursor-pointer">✕</button>
+          </div>
+        `;
+        row.querySelector('[data-toggle-sc]').addEventListener('change', async (e) => {
+          await fetch(`/api/autopilot/schedules/${encodeURIComponent(sc.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: e.target.checked }),
+          });
+          await loadAutopilot();
+        });
+        row.querySelector('[data-del-sc]').addEventListener('click', async () => {
+          await fetch(`/api/autopilot/schedules/${encodeURIComponent(sc.id)}`, { method: 'DELETE' });
+          await loadAutopilot();
+          showToast('정기 스케줄이 삭제되었습니다.', 'info');
+        });
+        el.autopilotSchedulesList.appendChild(row);
+      });
+    }
+  }
+}
+
+async function loadAutopilot() {
+  try {
+    const res = await fetch('/api/autopilot');
+    autopilotData = await res.json();
+    renderAutopilotModal();
+  } catch {
+    // ignore
+  }
+}
+
+function openAutopilotModal() {
+  populateAutopilotDeptSelects();
+  loadAutopilot();
+  el.modalAutopilot.classList.remove('hidden');
+  el.modalAutopilot.classList.add('flex');
+}
+
+function closeAutopilotModal() {
+  el.modalAutopilot.classList.add('hidden');
+  el.modalAutopilot.classList.remove('flex');
+}
+
+el.btnOpenAutopilot.addEventListener('click', openAutopilotModal);
+el.btnCloseAutopilot.addEventListener('click', closeAutopilotModal);
+
+el.chkKeepAwake.addEventListener('change', async () => {
+  await fetch('/api/autopilot/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keep_mac_awake: el.chkKeepAwake.checked }),
+  });
+  await loadAutopilot();
+});
+
+el.btnToggleQueueRunner.addEventListener('click', async () => {
+  const nextOn = !(autopilotData.state && autopilotData.state.queue_runner_enabled);
+  await fetch('/api/autopilot/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ queue_runner_enabled: nextOn, keep_mac_awake: el.chkKeepAwake.checked }),
+  });
+  await loadAutopilot();
+  showToast(nextOn ? '🌙 야간 자율 근무가 시작되었습니다! 대기열 작업을 밤새 순차 처리합니다.' : '야간 자율 근무를 중지했습니다.', nextOn ? 'success' : 'info');
+});
+
+el.btnClearDoneQueue.addEventListener('click', async () => {
+  await fetch('/api/autopilot/queue/clear-done', { method: 'POST' });
+  await loadAutopilot();
+});
+
+el.formAddQueue.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const instruction = el.queueInstructionInput.value.trim();
+  if (!instruction) return;
+  await fetch('/api/autopilot/queue', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      instruction,
+      department_id: el.queueDeptSelect.value,
+      meeting_mode: true,
+      auto_export: ['pptx', 'docx', 'xlsx'],
+    }),
+  });
+  el.queueInstructionInput.value = '';
+  await loadAutopilot();
+  showToast('야간 대기열에 작업이 추가되었습니다!', 'success');
+});
+
+el.schedTypeSelect.addEventListener('change', () => {
+  const t = el.schedTypeSelect.value;
+  el.schedWeekdaySelect.classList.toggle('hidden', t !== 'weekly');
+  el.schedTimeInput.classList.toggle('hidden', t === 'interval');
+  el.schedIntervalInput.classList.toggle('hidden', t !== 'interval');
+});
+
+el.formAddSchedule.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = el.schedNameInput.value.trim();
+  const instruction = el.schedInstructionInput.value.trim();
+  if (!name || !instruction) return;
+  await fetch('/api/autopilot/schedules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name,
+      instruction,
+      schedule_type: el.schedTypeSelect.value,
+      time_hhmm: el.schedTimeInput.value || '08:00',
+      weekday: parseInt(el.schedWeekdaySelect.value, 10) || 0,
+      interval_min: parseInt(el.schedIntervalInput.value, 10) || 120,
+      department_id: el.schedDeptSelect.value,
+      meeting_mode: true,
+      auto_export: ['pptx', 'docx'],
+    }),
+  });
+  el.schedNameInput.value = '';
+  el.schedInstructionInput.value = '';
+  await loadAutopilot();
+  showToast(`⏰ 정기 스케줄 '${name}'이(가) 등록되었습니다!`, 'success');
+});
+
+// ------------------------------------------------------------------
+// 8. Quick Report Q&A Chat (Grounded in current analyzed report)
+// ------------------------------------------------------------------
+let qaHistory = [];
+
+function populateQaModelOptions() {
+  if (!el.qaModelSelect) return;
+  const prev = el.qaModelSelect.value;
+  const cfg = state.globalConfig || {};
+  const defModel = cfg.engine === 'ollama' ? (cfg.ollama_model || 'gemma4:latest') : (cfg.agy_model || 'gemini-4-neon-medium');
+  el.qaModelSelect.innerHTML = `<option value="">기본 (${defModel})</option>`;
+
+  const agyList = state.agyModels.length
+    ? state.agyModels
+    : [
+        { id: 'gemini-4-neon-medium', label: 'Neon Medium' },
+        { id: 'gemini-4-neon-high', label: 'Neon High' },
+        { id: 'gemini-3.8-flash-high', label: 'Flash High' },
+      ];
+  agyList.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = `agy::${m.id}`;
+    opt.textContent = `⚡ ${m.id}`;
+    el.qaModelSelect.appendChild(opt);
+  });
+
+  (state.ollamaModels.length ? state.ollamaModels : ['gemma4:latest']).forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = `ollama::${m}`;
+    opt.textContent = `💻 ${m}`;
+    el.qaModelSelect.appendChild(opt);
+  });
+  if (prev) el.qaModelSelect.value = prev;
+}
+
+function renderQaMessages() {
+  if (!el.qaChatMessages) return;
+  if (!qaHistory.length) {
+    el.qaChatMessages.innerHTML =
+      '<div class="text-[11px] text-slate-400 leading-relaxed">💡 팀을 다시 돌리지 않고, 오른쪽 보고서 내용 중 궁금한 점만 바로 물어보세요!</div>';
+    return;
+  }
+  el.qaChatMessages.innerHTML = '';
+  qaHistory.forEach((m) => {
+    const isUser = m.role === 'user';
+    const bubble = document.createElement('div');
+    bubble.className = `rounded-xl px-3 py-2 leading-relaxed ${
+      isUser
+        ? 'ml-6 bg-indigo-500 text-white text-xs'
+        : 'mr-2 bg-card border border-white/[0.08] text-slate-200 text-xs'
+    }`;
+    if (isUser) {
+      bubble.textContent = m.content;
+    } else {
+      const modelTag = m.used_model ? `<div class="text-[10px] font-mono text-indigo-300 mb-1">${escapeHtml(m.used_model)}</div>` : '';
+      const bodyDiv = document.createElement('div');
+      bodyDiv.className = 'markdown-body text-xs';
+      if (window.marked) {
+        bodyDiv.innerHTML = window.marked.parse(m.content || '', { breaks: true, gfm: true });
+      } else {
+        bodyDiv.textContent = m.content || '';
+      }
+      bubble.innerHTML = modelTag;
+      bubble.appendChild(bodyDiv);
+    }
+    el.qaChatMessages.appendChild(bubble);
+  });
+  el.qaChatMessages.scrollTop = el.qaChatMessages.scrollHeight;
+}
+
+async function sendQuickQa() {
+  const q = (el.qaChatInput && el.qaChatInput.value.trim()) || '';
+  if (!q) return;
+  if (!state.currentSessionId && !state.finalReportMarkdown) {
+    showToast('먼저 프로젝트를 실행하거나 히스토리에서 보고서를 열어주세요.', 'info');
+    return;
+  }
+
+  el.qaChatInput.value = '';
+  qaHistory.push({ role: 'user', content: q });
+  renderQaMessages();
+
+  const rawSel = (el.qaModelSelect && el.qaModelSelect.value) || '';
+  let engineOverride = null;
+  let modelOverride = null;
+  if (rawSel.includes('::')) {
+    const parts = rawSel.split('::');
+    engineOverride = parts[0];
+    modelOverride = parts[1];
+  }
+
+  el.btnQaSend.disabled = true;
+  el.btnQaSend.textContent = '답변 중...';
+  try {
+    const sid = state.currentSessionId || 'current';
+    const res = await fetch(`/api/projects/${encodeURIComponent(sid)}/qa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question: q,
+        history: qaHistory.slice(-8).map((x) => ({ role: x.role, content: x.content })),
+        report_context: state.finalReportMarkdown || '',
+        engine_override: engineOverride,
+        model_override: modelOverride,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '질문 답변 실패');
+    const icon = data.used_engine === 'ollama' ? '💻' : '⚡';
+    qaHistory.push({
+      role: 'assistant',
+      content: data.answer || '',
+      used_model: data.used_model ? `${icon} ${data.used_model}` : '',
+    });
+    renderQaMessages();
+  } catch (err) {
+    qaHistory.push({ role: 'assistant', content: `오류: ${err.message}` });
+    renderQaMessages();
+  } finally {
+    el.btnQaSend.disabled = false;
+    el.btnQaSend.textContent = '질문';
+    el.qaChatInput.focus();
+  }
+}
+
+if (el.btnQaSend) el.btnQaSend.addEventListener('click', sendQuickQa);
+if (el.qaChatInput) {
+  el.qaChatInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!el.btnQaSend.disabled) sendQuickQa();
+    }
+  });
+}
+if (el.btnQaClear) {
+  el.btnQaClear.addEventListener('click', () => {
+    qaHistory = [];
+    renderQaMessages();
+  });
+}
+
+function switchMobileSection(target) {
+  if (!el.sectionCommand || !el.sectionReportCol) return;
+  const isCmd = target === 'command';
+  el.sectionCommand.classList.toggle('mobile-hidden-section', !isCmd);
+  el.sectionReportCol.classList.toggle('mobile-hidden-section', isCmd);
+  if (el.mobTabCommand) el.mobTabCommand.classList.toggle('active', isCmd);
+  if (el.mobTabReport) el.mobTabReport.classList.toggle('active', !isCmd);
+}
+
+if (el.mobTabCommand) el.mobTabCommand.addEventListener('click', () => switchMobileSection('command'));
+if (el.mobTabReport) el.mobTabReport.addEventListener('click', () => switchMobileSection('report'));
+
+// Bootstrap
+async function restoreCurrentSnapshotOrLatest() {
+  try {
+    const res = await fetch('/api/projects/current');
+    const snap = await res.json();
+    if (snap.running) {
+      state.currentSessionId = snap.session_id;
+      if (snap.session_id) {
+        el.currentSessionId.textContent = snap.session_id;
+        el.sessionMetaPill.classList.remove('hidden');
+      }
+      if (snap.ceo_instruction && !el.ceoInstruction.value.trim()) {
+        el.ceoInstruction.value = snap.ceo_instruction;
+      }
+      setRunningState(true);
+      showPipelineBanner(snap.stage_message || '실행 중...', true);
+
+      Object.entries(snap.staff_status || {}).forEach(([roleId, st]) => {
+        state.officeStatus[roleId] = { ...st };
+      });
+      renderVirtualOffice();
+      if (snap.handoff_plan) {
+        renderHandoffPlan(snap.handoff_plan);
+      }
+
+      if (snap.partial_report) {
+        renderFinalReport(`${snap.partial_report}\n\n---\n*⏳ AI 팀장이 최종 임원 보고서를 실시간 작성 중입니다...*`);
+      }
+
+      (snap.logs || []).forEach((logEvt) => appendCliLog(logEvt));
+      return;
+    }
+
+    // If not running, automatically load the most recent completed report so results are immediately visible
+    if (snap.latest_history_id) {
+      await restoreHistorySession(snap.latest_history_id, false);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 (async function init() {
-  await autoDiscoverEndpointIfRemote();
-  await Promise.all([checkHealth(), loadStaff(), loadHistoryList()]);
-  await restoreCurrentSnapshotIfRunning();
+  if (window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH) {
+    window.__startCrewDeckApp = async () => {
+      await Promise.all([checkHealth(), loadDepartments(), loadStaff(), loadHistoryList(), loadAutopilot()]);
+      await restoreCurrentSnapshotOrLatest();
+      connectWebSocket();
+    };
+    return;
+  }
+  await Promise.all([checkHealth(), loadDepartments(), loadStaff(), loadHistoryList(), loadAutopilot()]);
+  await restoreCurrentSnapshotOrLatest();
   connectWebSocket();
 })();
