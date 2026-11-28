@@ -526,6 +526,26 @@ function handleWsEvent(evt) {
       }
       break;
 
+    case 'upgrade_progress': {
+      const pBar = document.getElementById('upgrade-progress-bar');
+      const pTxt = document.getElementById('upgrade-progress-text');
+      if (pBar && pTxt && evt.message) {
+        pBar.classList.remove('hidden');
+        pTxt.textContent = evt.message;
+      }
+      break;
+    }
+
+    case 'web_upgraded': {
+      const rBanner = document.getElementById('upgrade-reload-banner');
+      if (rBanner) {
+        rBanner.classList.remove('hidden');
+        rBanner.classList.add('flex');
+      }
+      showToast('새 웹 버전 배포가 완료되었습니다! 새로고침하면 적용됩니다.', 'success');
+      break;
+    }
+
     case 'stage_change':
       showPipelineBanner(evt.message, true);
       break;
@@ -1078,7 +1098,11 @@ function getStatusBadgeHtml(st) {
   const status = st.status || 'idle';
   switch (status) {
     case 'thinking':
-      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-800 text-white border border-zinc-500">분석 중</span>`;
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-800 text-white border border-zinc-500">배정 중</span>`;
+    case 'queued':
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-900 text-zinc-200 border border-dashed border-zinc-500">후속 대기</span>`;
+    case 'skipped':
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-zinc-950 text-zinc-400 border border-zinc-800">절약 제외</span>`;
     case 'working': {
       const elapsed = st.started_at ? Math.max(0, Math.floor(Date.now() / 1000 - st.started_at)) : 0;
       return `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-white text-black font-bold" data-timer-started="${st.started_at || ''}">작성 ${elapsed}s</span>`;
@@ -1110,11 +1134,13 @@ function renderVirtualOffice() {
 
     let cardBorder = 'border-zinc-700 bg-[#1a1a20]';
     if (status === 'thinking') cardBorder = 'border-zinc-400 bg-[#202028] card-thinking';
+    else if (status === 'queued') cardBorder = 'border-dashed border-zinc-500 bg-[#15151a]';
+    else if (status === 'skipped') cardBorder = 'border-zinc-800 bg-[#0d0d10] opacity-55';
     else if (status === 'working') cardBorder = 'border-white bg-[#202028]';
     else if (status === 'done') cardBorder = 'border-zinc-500 bg-[#1a1a20] hover:border-white';
     else if (status === 'error') cardBorder = 'border-zinc-600 bg-[#1a1a20]';
 
-    const canInspect = Boolean(st.output || st.partial_output || st.error || st.assigned_task || status !== 'idle');
+    const canInspect = Boolean(st.output || st.partial_output || st.error) && status !== 'skipped';
     const card = document.createElement('div');
     card.className = `rounded-lg border p-3 transition flex flex-col justify-between gap-2 ${cardBorder} ${canInspect ? 'cursor-pointer' : ''}`;
 
@@ -3693,6 +3719,231 @@ async function restoreCurrentSnapshotOrLatest() {
     // ignore
   }
 }
+
+// ------------------------------------------------------------------
+// 9. Live Web Self-Upgrade Chat Modal (Antigravity `agy` Agent Bridge)
+// ------------------------------------------------------------------
+(function setupWebUpgradeModal() {
+  const btnOpen = document.getElementById('btn-web-upgrade');
+  const modal = document.getElementById('modal-web-upgrade');
+  const btnClose = document.getElementById('btn-close-upgrade-modal');
+  const btnDeploy = document.getElementById('btn-upgrade-deploy');
+  const btnRestart = document.getElementById('btn-upgrade-restart');
+  const btnClear = document.getElementById('btn-upgrade-clear');
+  const modelSel = document.getElementById('upgrade-model-select');
+  const chkAutoDeploy = document.getElementById('chk-upgrade-autodeploy');
+  const progressBar = document.getElementById('upgrade-progress-bar');
+  const progressText = document.getElementById('upgrade-progress-text');
+  const reloadBanner = document.getElementById('upgrade-reload-banner');
+  const btnReloadNow = document.getElementById('btn-upgrade-reload-now');
+  const chatBox = document.getElementById('upgrade-chat-messages');
+  const chatInput = document.getElementById('upgrade-chat-input');
+  const btnSend = document.getElementById('btn-upgrade-send');
+
+  if (!btnOpen || !modal) return;
+
+  let upgradeHistory = [];
+
+  function populateUpgradeModels() {
+    if (!modelSel) return;
+    const prev = modelSel.value;
+    const cfg = state.globalConfig || {};
+    const defModel = cfg.agy_model || 'gemini-4-neon-medium';
+    modelSel.innerHTML = `<option value="">기본 모델 (${escapeHtml(defModel)})</option>`;
+    (state.agyModels || []).forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = `${m.label || m.id} (${m.id})`;
+      modelSel.appendChild(opt);
+    });
+    if (prev && Array.from(modelSel.options).some((o) => o.value === prev)) {
+      modelSel.value = prev;
+    }
+  }
+
+  function renderUpgradeMessages() {
+    if (!chatBox) return;
+    chatBox.innerHTML = '';
+    if (!upgradeHistory.length) {
+      const welcome = document.createElement('div');
+      welcome.className = 'rounded-xl border border-zinc-700 bg-[#121216] p-3.5 text-xs text-zinc-200 leading-relaxed';
+      welcome.innerHTML = `<strong class="text-white">웹 자체 업그레이드 센터</strong><br/>현재 보고 계신 웹 화면의 디자인, 버튼 위치, 글씨 크기, 새로운 기능을 채팅으로 편하게 요청해 보세요.<br/>내 맥의 안티그래비티 에이전트가 원본 코드를 직접 수정하고 문법 검증 후 <strong>GitHub Pages 및 웹 호스팅에 자동 배포</strong>합니다.`;
+      chatBox.appendChild(welcome);
+      return;
+    }
+    upgradeHistory.forEach((m) => {
+      const isUser = m.role === 'user';
+      const wrap = document.createElement('div');
+      wrap.className = `flex flex-col ${isUser ? 'items-end' : 'items-start'}`;
+      const bubble = document.createElement('div');
+      bubble.className = isUser
+        ? 'max-w-[85%] rounded-xl bg-white text-black font-medium px-3.5 py-2.5 text-xs whitespace-pre-wrap leading-relaxed'
+        : 'max-w-[92%] rounded-xl bg-[#16161c] border border-zinc-700 text-zinc-100 px-3.5 py-2.5 text-xs leading-relaxed markdown-body';
+      if (isUser) {
+        bubble.textContent = m.content || '';
+      } else if (window.marked && typeof window.marked.parse === 'function') {
+        bubble.innerHTML = window.marked.parse(m.content || '');
+      } else {
+        bubble.textContent = m.content || '';
+      }
+      wrap.appendChild(bubble);
+      if (!isUser && Array.isArray(m.changed_files) && m.changed_files.length) {
+        const meta = document.createElement('div');
+        meta.className = 'text-[10px] font-mono text-zinc-400 mt-1 px-1';
+        meta.textContent = `수정 파일: ${m.changed_files.join(', ')}`;
+        wrap.appendChild(meta);
+      }
+      chatBox.appendChild(wrap);
+    });
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  async function loadUpgradeHistory() {
+    try {
+      const res = await fetch('/api/system/upgrade-chat');
+      if (res.ok) {
+        const data = await res.json();
+        upgradeHistory = Array.isArray(data.history) ? data.history : [];
+      }
+    } catch { }
+    renderUpgradeMessages();
+  }
+
+  async function sendUpgradeRequest() {
+    const text = (chatInput.value || '').trim();
+    if (!text || btnSend.disabled) return;
+    chatInput.value = '';
+    upgradeHistory.push({ role: 'user', content: text });
+    renderUpgradeMessages();
+
+    btnSend.disabled = true;
+    btnSend.textContent = '작업 중...';
+    if (progressBar && progressText) {
+      progressBar.classList.remove('hidden');
+      progressText.textContent = '요청 사항 분석 및 코드 수정 중... (약 20~60초 소요)';
+    }
+
+    try {
+      const res = await fetch('/api/system/upgrade-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          model_override: modelSel ? modelSel.value || null : null,
+          auto_deploy: chkAutoDeploy ? chkAutoDeploy.checked : true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '웹 업그레이드 실패');
+      if (Array.isArray(data.history)) {
+        upgradeHistory = data.history;
+      } else {
+        upgradeHistory.push({ role: 'assistant', content: data.reply || '적용 완료되었습니다.' });
+      }
+      renderUpgradeMessages();
+      if (data.deployed && reloadBanner) {
+        reloadBanner.classList.remove('hidden');
+        reloadBanner.classList.add('flex');
+      }
+    } catch (err) {
+      upgradeHistory.push({ role: 'assistant', content: `오류: ${err.message}` });
+      renderUpgradeMessages();
+    } finally {
+      btnSend.disabled = false;
+      btnSend.textContent = '적용 요청';
+      if (progressBar) progressBar.classList.add('hidden');
+      chatInput.focus();
+    }
+  }
+
+  btnOpen.addEventListener('click', async () => {
+    populateUpgradeModels();
+    await loadUpgradeHistory();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    chatInput.focus();
+  });
+
+  if (btnClose) {
+    btnClose.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+  }
+
+  if (btnSend) btnSend.addEventListener('click', sendUpgradeRequest);
+  if (chatInput) {
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendUpgradeRequest();
+      }
+    });
+  }
+
+  modal.querySelectorAll('[data-upgrade-prompt]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (btnSend.disabled) return;
+      chatInput.value = chip.getAttribute('data-upgrade-prompt') || '';
+      sendUpgradeRequest();
+    });
+  });
+
+  if (btnDeploy) {
+    btnDeploy.addEventListener('click', async () => {
+      btnDeploy.disabled = true;
+      btnDeploy.textContent = '배포 중...';
+      if (progressBar && progressText) {
+        progressBar.classList.remove('hidden');
+        progressText.textContent = '현재 코드를 GitHub Pages 및 웹 호스팅에 배포하고 있습니다...';
+      }
+      try {
+        const res = await fetch('/api/system/deploy-web', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '배포 실패');
+        showToast(`웹 배포 완료 (${data.version})!`, 'success');
+        if (reloadBanner) {
+          reloadBanner.classList.remove('hidden');
+          reloadBanner.classList.add('flex');
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btnDeploy.disabled = false;
+        btnDeploy.textContent = '지금 웹 배포';
+        if (progressBar) progressBar.classList.add('hidden');
+      }
+    });
+  }
+
+  if (btnRestart) {
+    btnRestart.addEventListener('click', async () => {
+      if (!confirm('로컬 CrewDeck 백엔드 서버를 재시작할까요? (약 3초 후 자동 재연결됩니다)')) return;
+      try {
+        await fetch('/api/system/restart-backend', { method: 'POST' });
+        showToast('백엔드 서버를 재시작 중입니다. 잠시 후 자동 재연결됩니다.', 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  }
+
+  if (btnClear) {
+    btnClear.addEventListener('click', async () => {
+      await fetch('/api/system/upgrade-chat', { method: 'DELETE' });
+      upgradeHistory = [];
+      renderUpgradeMessages();
+    });
+  }
+
+  if (btnReloadNow) {
+    btnReloadNow.addEventListener('click', () => {
+      const base = window.location.origin + window.location.pathname;
+      window.location.href = `${base}?v=${Date.now()}`;
+    });
+  }
+})();
 
 (async function init() {
   if (window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH) {

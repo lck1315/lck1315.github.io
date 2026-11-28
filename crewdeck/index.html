@@ -8,7 +8,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_9" />
+  <link rel="stylesheet" href="./style.css?v=20261129_083811" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -113,6 +113,11 @@
         설정
       </button>
 
+      <button id="btn-web-upgrade" type="button" title="채팅으로 웹 화면·기능 수정 및 실시간 배포"
+        class="px-2.5 py-1 rounded-md text-xs font-bold bg-white hover:bg-zinc-200 text-black transition cursor-pointer">
+        웹 업그레이드
+      </button>
+
       <div id="ws-status-badge" title="실시간 동기화" class="hidden md:flex items-center pl-1">
         <span id="ws-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
         <span id="ws-text" class="sr-only">동기화</span>
@@ -178,8 +183,7 @@
               <input id="chk-meeting-mode" type="checkbox" checked class="rounded bg-black border-zinc-500" />
               <span>검수·연계</span>
             </label>
-            <label class="flex items-center gap-1.5 cursor-pointer select-none"
-              title="체크 해제 시 Enter는 줄바꿈으로 동작">
+            <label class="flex items-center gap-1.5 cursor-pointer select-none" title="체크 해제 시 Enter는 줄바꿈으로 동작">
               <input id="chk-enter-run" type="checkbox" checked class="rounded bg-black border-zinc-500" />
               <span>Enter 실행</span>
             </label>
@@ -509,13 +513,17 @@
             <span class="text-[11px] text-zinc-500">후속 다듬기</span>
             <div class="flex flex-wrap gap-1.5">
               <button type="button" data-polish-prompt="방금 작성된 보고서를 핵심만 남기고 절반 분량으로 더 간결하게 요약해 줘."
-                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">간결하게 요약</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">간결하게
+                요약</button>
               <button type="button" data-polish-prompt="보고서 핵심 내용을 한눈에 비교하기 좋은 표(Table) 중심으로 다시 정리해 줘."
-                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">표 중심 정리</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">표
+                중심 정리</button>
               <button type="button" data-polish-prompt="이 보고서로 3분 발표할 수 있도록 슬라이드별 자연스러운 발표 대본을 작성해 줘."
-                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">발표 대본</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">발표
+                대본</button>
               <button type="button" data-polish-prompt="전문 용어를 빼고 누구나 1분 만에 이해할 수 있게 아주 쉽게 풀어서 다시 설명해 줘."
-                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">쉽게 풀어쓰기</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">쉽게
+                풀어쓰기</button>
             </div>
           </div>
         </div>
@@ -1417,13 +1425,104 @@
     </div>
   </div>
 
+  <!-- Modal: Live Web Self-Upgrade Agent Chat -->
+  <div id="modal-web-upgrade"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+    <div
+      class="bg-panel border border-zinc-600 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-zinc-700 flex flex-wrap items-center justify-between gap-2 bg-[#0d0d10]">
+        <div>
+          <h3 class="text-sm font-bold text-white">웹 시스템 업그레이드 · 개선 채팅</h3>
+          <p class="text-[11px] text-zinc-300 mt-0.5">불편한 점이나 추가할 기능을 말하면 코드를 직접 수정하고 웹에 자동 배포합니다.</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="btn-upgrade-deploy" title="현재 로컬 코드를 웹에 즉시 재배포"
+            class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 cursor-pointer">
+            지금 웹 배포
+          </button>
+          <button type="button" id="btn-upgrade-restart" title="백엔드 파이썬 코드가 바뀐 경우 서버 재시작"
+            class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 cursor-pointer">
+            서버 재시작
+          </button>
+          <button type="button" id="btn-upgrade-clear"
+            class="px-2 py-1 rounded-md text-[11px] text-zinc-300 hover:text-white cursor-pointer">
+            비우기
+          </button>
+          <button type="button" id="btn-close-upgrade-modal"
+            class="px-2.5 py-1 rounded-md text-xs bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 cursor-pointer">
+            닫기 ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Upgrade Model & Auto-Deploy Bar -->
+      <div class="px-4 py-2.5 border-b border-zinc-700 bg-[#09090b] flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+          <span class="text-[11px] font-medium text-zinc-300 shrink-0">모델:</span>
+          <select id="upgrade-model-select"
+            class="flex-1 min-w-0 rounded-md bg-card border border-zinc-600 px-2.5 py-1 text-xs text-white font-mono outline-none cursor-pointer">
+            <option value="">전역 기본 모델 따름</option>
+          </select>
+        </div>
+        <label class="flex items-center gap-1.5 text-[11px] font-medium text-zinc-200 cursor-pointer select-none">
+          <input id="chk-upgrade-autodeploy" type="checkbox" checked class="rounded bg-black border-zinc-500" />
+          <span>수정 후 GitHub · 웹 자동 배포</span>
+        </label>
+      </div>
+
+      <!-- Live Progress Banner -->
+      <div id="upgrade-progress-bar"
+        class="hidden px-4 py-2 border-b border-zinc-700 bg-zinc-900 text-xs text-white font-medium flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-white animate-ping shrink-0"></span>
+          <span id="upgrade-progress-text" class="truncate">수정 작업 진행 중...</span>
+        </div>
+      </div>
+
+      <!-- Reload Prompt Banner (Appears when new version deployed) -->
+      <div id="upgrade-reload-banner"
+        class="hidden px-4 py-2.5 border-b border-zinc-600 bg-white text-black text-xs font-semibold items-center justify-between gap-2">
+        <span>새 웹 버전이 배포되었습니다! 새로고침하면 방금 수정한 화면이 반영됩니다.</span>
+        <button type="button" id="btn-upgrade-reload-now"
+          class="px-3 py-1 rounded-md bg-black text-white text-[11px] font-bold cursor-pointer shrink-0">
+          지금 새로고침
+        </button>
+      </div>
+
+      <!-- Upgrade Chat Messages -->
+      <div id="upgrade-chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3 min-h-[250px] max-h-[420px] bg-[#070709]">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Quick Upgrade Suggestions -->
+      <div class="px-3.5 pt-2.5 pb-1 flex flex-wrap items-center gap-1.5 border-t border-zinc-800 bg-[#0d0d10]">
+        <button type="button" data-upgrade-prompt="보고서 본문 글씨 크기와 줄간격을 조금 더 시원하고 읽기 편하게 키워줘"
+          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">보고서 가독성 개선</button>
+        <button type="button" data-upgrade-prompt="업무 지시창 빠른 템플릿 버튼에 '시장 가격 비교' 버튼을 하나 더 추가해줘"
+          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">템플릿 버튼 추가</button>
+        <button type="button" data-upgrade-prompt="모바일 화면에서 버튼 간격과 여백이 더 누르기 편하도록 다듬어줘"
+          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">모바일 화면 최적화</button>
+      </div>
+
+      <!-- Upgrade Chat Input -->
+      <div class="p-3.5 border-t border-zinc-700 bg-[#0d0d10] flex items-center gap-2">
+        <input id="upgrade-chat-input" type="text" placeholder="개선할 디자인·기능·문제점을 편하게 입력하세요..."
+          class="flex-1 rounded-lg bg-[#050506] border border-zinc-600 focus:border-white px-3.5 py-2 text-xs text-white placeholder-zinc-400 outline-none" />
+        <button type="button" id="btn-upgrade-send"
+          class="px-4 py-2 rounded-lg text-xs font-bold bg-white hover:bg-zinc-200 disabled:opacity-40 text-black cursor-pointer shrink-0">
+          적용 요청
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="./firebase_gate.js?v=20261129_9"></script>
-  <script src="./app.js?v=20261129_9"></script>
+  <script src="./firebase_gate.js?v=20261129_083811"></script>
+  <script src="./app.js?v=20261129_083811"></script>
 </body>
 
 </html>
