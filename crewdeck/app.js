@@ -121,6 +121,20 @@ const el = {
   modalStaffEditor: document.getElementById('modal-staff-editor'),
   formStaffEditor: document.getElementById('form-staff-editor'),
   editorModalTitle: document.getElementById('editor-modal-title'),
+  editorModeTabs: document.getElementById('editor-mode-tabs'),
+  btnModeChat: document.getElementById('btn-mode-chat'),
+  btnModeManual: document.getElementById('btn-mode-manual'),
+  staffChatBuilder: document.getElementById('staff-chat-builder'),
+  staffChatMessages: document.getElementById('staff-chat-messages'),
+  staffChatDraftCard: document.getElementById('staff-chat-draft-card'),
+  draftAvatar: document.getElementById('draft-avatar'),
+  draftName: document.getElementById('draft-name'),
+  draftMeta: document.getElementById('draft-meta'),
+  draftPromptPreview: document.getElementById('draft-prompt-preview'),
+  btnDraftToManual: document.getElementById('btn-draft-to-manual'),
+  btnDraftSave: document.getElementById('btn-draft-save'),
+  staffChatInput: document.getElementById('staff-chat-input'),
+  btnStaffChatSend: document.getElementById('btn-staff-chat-send'),
   editorMode: document.getElementById('editor-mode'),
   editorId: document.getElementById('editor-id'),
   editorAvatar: document.getElementById('editor-avatar'),
@@ -483,10 +497,104 @@ function populateEditorModelOptions(engineOverride, currentModel = '') {
   el.editorModelOverride.value = currentModel || '';
 }
 
+let staffChatHistory = [];
+let staffChatDraft = null;
+
+function setStaffCreateSubmode(submode) {
+  const isChat = submode === 'chat';
+  el.staffChatBuilder.classList.toggle('hidden', !isChat);
+  el.staffChatBuilder.classList.toggle('flex', isChat);
+  el.formStaffEditor.classList.toggle('hidden', isChat);
+  el.formStaffEditor.classList.toggle('flex', !isChat);
+  el.btnModeChat.className = isChat
+    ? 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white cursor-pointer'
+    : 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer';
+  el.btnModeManual.className = !isChat
+    ? 'px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white cursor-pointer'
+    : 'px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer';
+}
+
+function renderStaffChatMessages() {
+  el.staffChatMessages.innerHTML = '';
+  staffChatHistory.forEach((m) => {
+    const isUser = m.role === 'user';
+    const bubble = document.createElement('div');
+    bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
+      isUser
+        ? 'ml-auto bg-indigo-600 text-white'
+        : 'mr-auto bg-slate-800/90 border border-slate-700 text-slate-200'
+    }`;
+    bubble.textContent = m.content;
+    el.staffChatMessages.appendChild(bubble);
+  });
+  el.staffChatMessages.scrollTop = el.staffChatMessages.scrollHeight;
+}
+
+function renderStaffChatDraft() {
+  if (!staffChatDraft) {
+    el.staffChatDraftCard.classList.add('hidden');
+    return;
+  }
+  el.staffChatDraftCard.classList.remove('hidden');
+  el.draftAvatar.textContent = staffChatDraft.avatar || '🤖';
+  el.draftName.textContent = `${staffChatDraft.name || '새 비서'} (${staffChatDraft.id || 'custom'})`;
+  el.draftMeta.textContent = `${staffChatDraft.role || ''} · ${staffChatDraft.expertise || ''} · ${staffChatDraft.max_chars || 1500}자`;
+  el.draftPromptPreview.textContent = staffChatDraft.system_prompt || '';
+}
+
+async function sendStaffBuilderChat() {
+  const text = el.staffChatInput.value.trim();
+  if (!text) return;
+  el.staffChatInput.value = '';
+  staffChatHistory.push({ role: 'user', content: text });
+  renderStaffChatMessages();
+
+  el.btnStaffChatSend.disabled = true;
+  el.btnStaffChatSend.textContent = '생성 중...';
+  try {
+    const res = await apiFetch('/api/staff/assistant-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: staffChatHistory,
+        current_draft: staffChatDraft,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'AI 비서 설계 실패');
+    staffChatHistory.push({ role: 'assistant', content: data.reply || '초안을 생성했습니다.' });
+    if (data.staff_draft) {
+      staffChatDraft = data.staff_draft;
+      renderStaffChatDraft();
+    }
+    renderStaffChatMessages();
+  } catch (err) {
+    staffChatHistory.push({ role: 'assistant', content: `오류: ${err.message}` });
+    renderStaffChatMessages();
+  } finally {
+    el.btnStaffChatSend.disabled = false;
+    el.btnStaffChatSend.textContent = '전송';
+    el.staffChatInput.focus();
+  }
+}
+
 function openStaffEditor(mode, member = null) {
   el.editorMode.value = mode;
   if (mode === 'create') {
-    el.editorModalTitle.textContent = '새 커스텀 직원 추가';
+    el.editorModalTitle.textContent = '새 AI 비서 만들기';
+    el.editorModeTabs.classList.remove('hidden');
+    el.editorModeTabs.classList.add('flex');
+    staffChatDraft = null;
+    staffChatHistory = [
+      {
+        role: 'assistant',
+        content: '어떤 역할의 AI 비서를 만들고 싶으신가요? 원하시는 업무, 말투, 전문 분야를 채팅으로 알려주시면 자동으로 설계해 드릴게요!',
+      },
+    ];
+    renderStaffChatMessages();
+    renderStaffChatDraft();
+    setStaffCreateSubmode('chat');
+
     el.editorId.value = '';
     el.editorId.readOnly = false;
     el.editorAvatar.value = '🧠';
@@ -500,6 +608,9 @@ function openStaffEditor(mode, member = null) {
     el.btnDeleteStaff.classList.add('hidden');
   } else {
     el.editorModalTitle.textContent = `직원 편집 — ${member.name}`;
+    el.editorModeTabs.classList.add('hidden');
+    el.editorModeTabs.classList.remove('flex');
+    setStaffCreateSubmode('manual');
     el.editorId.value = member.id;
     el.editorId.readOnly = true;
     el.editorAvatar.value = member.avatar || '🤖';
@@ -1025,6 +1136,55 @@ el.btnNewProject.addEventListener('click', () => {
 });
 
 el.btnAddStaff.addEventListener('click', () => openStaffEditor('create'));
+el.btnModeChat.addEventListener('click', () => setStaffCreateSubmode('chat'));
+el.btnModeManual.addEventListener('click', () => setStaffCreateSubmode('manual'));
+el.btnStaffChatSend.addEventListener('click', sendStaffBuilderChat);
+el.staffChatInput.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!el.btnStaffChatSend.disabled) sendStaffBuilderChat();
+  }
+});
+el.btnDraftToManual.addEventListener('click', () => {
+  if (!staffChatDraft) return;
+  el.editorId.value = staffChatDraft.id || '';
+  el.editorAvatar.value = staffChatDraft.avatar || '🤖';
+  el.editorName.value = staffChatDraft.name || '';
+  el.editorRole.value = staffChatDraft.role || '';
+  el.editorExpertise.value = staffChatDraft.expertise || '';
+  el.editorMaxChars.value = staffChatDraft.max_chars || 1500;
+  el.editorPrompt.value = staffChatDraft.system_prompt || '';
+  setStaffCreateSubmode('manual');
+});
+el.btnDraftSave.addEventListener('click', async () => {
+  if (!staffChatDraft) return;
+  try {
+    const res = await apiFetch('/api/staff', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: staffChatDraft.id,
+        name: staffChatDraft.name,
+        role: staffChatDraft.role,
+        avatar: staffChatDraft.avatar || '🤖',
+        expertise: staffChatDraft.expertise || '',
+        max_chars: parseInt(staffChatDraft.max_chars, 10) || 1500,
+        system_prompt: staffChatDraft.system_prompt,
+        enabled: true,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.detail || '등록 실패');
+    }
+    closeStaffEditor();
+    await loadStaff();
+    showToast(`새 AI 비서 '${staffChatDraft.name}'이(가) 등록되었습니다!`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
 el.editorEngineOverride.addEventListener('change', () => {
   populateEditorModelOptions(el.editorEngineOverride.value, el.editorModelOverride.value);
 });

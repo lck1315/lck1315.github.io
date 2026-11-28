@@ -358,13 +358,59 @@
     </div>
   </div>
 
-  <!-- Modal: Staff Persona Editor / Creator -->
-  <div id="modal-staff-editor" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-    <form id="form-staff-editor" class="bg-panel border border-slate-700/80 rounded-2xl max-w-xl w-full flex flex-col shadow-2xl overflow-hidden">
+  <!-- Modal: Staff Persona Editor / AI Chat Creator -->
+  <div id="modal-staff-editor" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
+    <div class="bg-panel border border-slate-700/80 rounded-2xl max-w-2xl w-full flex flex-col shadow-2xl overflow-hidden max-h-[92vh]">
       <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
-        <h3 id="editor-modal-title" class="text-sm font-bold text-white">직원 설정 편집</h3>
+        <div class="flex items-center gap-3">
+          <h3 id="editor-modal-title" class="text-sm font-bold text-white">직원 설정 편집</h3>
+          <div id="editor-mode-tabs" class="hidden items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+            <button type="button" id="btn-mode-chat" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white cursor-pointer">💬 AI 채팅 생성</button>
+            <button type="button" id="btn-mode-manual" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer">📝 직접 입력</button>
+          </div>
+        </div>
         <button type="button" id="btn-close-editor-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
       </div>
+
+      <!-- AI Chat Builder Panel -->
+      <div id="staff-chat-builder" class="hidden flex-col flex-1 overflow-hidden">
+        <div id="staff-chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3 min-h-[200px] max-h-[300px] bg-slate-950/60">
+          <!-- Chat bubbles rendered dynamically -->
+        </div>
+
+        <!-- Live Draft Preview Card -->
+        <div id="staff-chat-draft-card" class="hidden mx-4 my-2 p-3 rounded-xl border border-indigo-500/40 bg-indigo-950/25 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="draft-avatar" class="text-xl">🤖</span>
+              <div class="min-w-0">
+                <div id="draft-name" class="text-xs font-bold text-white truncate">-</div>
+                <div id="draft-meta" class="text-[11px] font-mono text-indigo-300 truncate">-</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="btn-draft-to-manual" class="px-2.5 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+                세부 수정
+              </button>
+              <button type="button" id="btn-draft-save" class="px-3 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
+                ✅ 바로 등록
+              </button>
+            </div>
+          </div>
+          <p id="draft-prompt-preview" class="text-[11px] text-slate-300 line-clamp-2 leading-relaxed"></p>
+        </div>
+
+        <div class="p-3 border-t border-slate-800 bg-slate-900/50 flex items-center gap-2">
+          <input id="staff-chat-input" type="text" placeholder="예: 블로그 SEO 글과 썸네일 제목을 잘 뽑아주는 마케팅 비서 만들어줘"
+            class="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-base sm:text-sm text-white focus:border-indigo-500 outline-none" />
+          <button type="button" id="btn-staff-chat-send" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white shrink-0 cursor-pointer">
+            전송
+          </button>
+        </div>
+      </div>
+
+      <!-- Manual Form Panel -->
+      <form id="form-staff-editor" class="flex flex-col flex-1 overflow-hidden">
       <div class="p-5 flex flex-col gap-3.5 overflow-y-auto max-h-[75vh]">
         <input type="hidden" id="editor-mode" value="edit" />
         <div class="grid grid-cols-3 gap-3">
@@ -435,6 +481,7 @@
         </div>
       </div>
     </form>
+    </div>
   </div>
 
   <!-- Slide-over Drawer: Project History -->
