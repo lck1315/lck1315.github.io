@@ -77,6 +77,12 @@ const el = {
   schedDeptSelect: document.getElementById('sched-dept-select'),
   schedInstructionInput: document.getElementById('sched-instruction-input'),
   autopilotSchedulesList: document.getElementById('autopilot-schedules-list'),
+  chkLaunchAgent: document.getElementById('chk-launch-agent'),
+  chkInboxWatch: document.getElementById('chk-inbox-watch'),
+  btnOpenInboxFolder: document.getElementById('btn-open-inbox-folder'),
+  inboxDirHint: document.getElementById('inbox-dir-hint'),
+  inputAutopilotWebhook: document.getElementById('input-autopilot-webhook'),
+  btnSaveAutopilotSettings: document.getElementById('btn-save-autopilot-settings'),
   modalCompanyMemory: document.getElementById('modal-company-memory'),
   formCompanyMemory: document.getElementById('form-company-memory'),
   btnCloseMemoryModal: document.getElementById('btn-close-memory-modal'),
@@ -112,6 +118,7 @@ const el = {
   btnAttachFiles: document.getElementById('btn-attach-files'),
   attachedFilesList: document.getElementById('attached-files-list'),
   chkMeetingMode: document.getElementById('chk-meeting-mode'),
+  chkEnterRun: document.getElementById('chk-enter-run'),
   btnRunProject: document.getElementById('btn-run-project'),
   btnCancelProject: document.getElementById('btn-cancel-project'),
   runBtnIcon: document.getElementById('run-btn-icon'),
@@ -1538,9 +1545,23 @@ el.btnCancelProject.addEventListener('click', async () => {
   showToast('프로젝트 실행을 중지했습니다.', 'info');
 });
 
+if (el.chkEnterRun) {
+  const savedEnter = localStorage.getItem('crewdeck_enter_run');
+  if (savedEnter !== null) {
+    el.chkEnterRun.checked = savedEnter === 'true';
+  }
+  el.chkEnterRun.addEventListener('change', () => {
+    localStorage.setItem('crewdeck_enter_run', String(el.chkEnterRun.checked));
+    showToast(el.chkEnterRun.checked ? 'Enter 키로 바로 실행합니다.' : 'Enter는 줄바꿈, Cmd/Ctrl+Enter로 실행합니다.', 'info');
+  });
+}
+
 el.ceoInstruction.addEventListener('keydown', (e) => {
   if (e.isComposing || e.keyCode === 229) return;
-  if (e.key === 'Enter' && !e.shiftKey) {
+  const enterEnabled = !el.chkEnterRun || el.chkEnterRun.checked;
+  const isCmdEnter = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+  const isPlainEnter = e.key === 'Enter' && !e.shiftKey && enterEnabled;
+  if (isCmdEnter || isPlainEnter) {
     e.preventDefault();
     if (!state.isRunning) runProject();
   }
@@ -2690,15 +2711,25 @@ function renderAutopilotModal() {
 
   const activeSchedCount = schedules.filter((s) => s.enabled).length;
   const pendingQueueCount = queue.filter((q) => q.status === 'pending' || q.status === 'running').length;
-  const isActive = Boolean(st.queue_runner_enabled || activeSchedCount > 0);
+  const isActive = Boolean(st.queue_runner_enabled || st.inbox_watch_enabled || activeSchedCount > 0);
   if (el.autopilotBadge) {
     el.autopilotBadge.classList.toggle('hidden', !isActive);
     el.autopilotBadge.textContent = st.queue_runner_enabled
       ? `야간 ${pendingQueueCount}`
-      : `정기 ${activeSchedCount}`;
+      : st.inbox_watch_enabled
+        ? '인박스 ON'
+        : `정기 ${activeSchedCount}`;
   }
 
   if (el.chkKeepAwake) el.chkKeepAwake.checked = st.keep_mac_awake !== false;
+  if (el.chkLaunchAgent) el.chkLaunchAgent.checked = Boolean(autopilotData.launch_agent_enabled);
+  if (el.chkInboxWatch) el.chkInboxWatch.checked = Boolean(st.inbox_watch_enabled);
+  if (el.inboxDirHint) el.inboxDirHint.textContent = st.inbox_dir || autopilotData.default_inbox_dir || './inbox/';
+  if (el.inputAutopilotWebhook) el.inputAutopilotWebhook.value = st.webhook_url || '';
+  const activeFmts = new Set(st.auto_export_formats || ['pptx', 'docx']);
+  document.querySelectorAll('.chk-auto-fmt').forEach((chk) => {
+    chk.checked = activeFmts.has(chk.value);
+  });
   if (el.btnToggleQueueRunner) {
     el.btnToggleQueueRunner.textContent = st.queue_runner_enabled
       ? '⏹ 야간 가동 중지'
@@ -2905,6 +2936,53 @@ el.formAddSchedule.addEventListener('submit', async (e) => {
   await loadAutopilot();
   showToast(`⏰ 정기 스케줄 '${name}'이(가) 등록되었습니다!`, 'success');
 });
+
+if (el.chkLaunchAgent) {
+  el.chkLaunchAgent.addEventListener('change', async () => {
+    try {
+      const res = await fetch('/api/autopilot/launch-agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: el.chkLaunchAgent.checked }),
+      });
+      if (!res.ok) throw new Error('자동 시작 설정 실패');
+      showToast(
+        el.chkLaunchAgent.checked
+          ? '🖥️ 맥 로그인 시 CrewDeck 백그라운드 자동 출근이 활성화되었습니다!'
+          : '맥 자동 출근이 해제되었습니다.',
+        el.chkLaunchAgent.checked ? 'success' : 'info'
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+
+if (el.btnOpenInboxFolder) {
+  el.btnOpenInboxFolder.addEventListener('click', async () => {
+    await fetch('/api/autopilot/inbox/open', { method: 'POST' });
+    showToast('Finder에서 무인 문서 수신함(inbox) 폴더를 열었습니다!', 'info');
+  });
+}
+
+if (el.btnSaveAutopilotSettings) {
+  el.btnSaveAutopilotSettings.addEventListener('click', async () => {
+    const formats = Array.from(document.querySelectorAll('.chk-auto-fmt'))
+      .filter((c) => c.checked)
+      .map((c) => c.value);
+    await fetch('/api/autopilot/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inbox_watch_enabled: Boolean(el.chkInboxWatch && el.chkInboxWatch.checked),
+        auto_export_formats: formats.length ? formats : ['pptx', 'docx'],
+        webhook_url: (el.inputAutopilotWebhook && el.inputAutopilotWebhook.value.trim()) || '',
+      }),
+    });
+    await loadAutopilot();
+    showToast('무인 자율 회사 설정이 저장되었습니다!', 'success');
+  });
+}
 
 // ------------------------------------------------------------------
 // 8. Quick Report Q&A Chat (Grounded in current analyzed report)
