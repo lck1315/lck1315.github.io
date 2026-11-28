@@ -1,4 +1,4 @@
-// Firebase Hosting Auth Gate & Mac Tunnel Bridge for CrewDeck
+// Workspace Auth Gate & Seamless Connector for CrewDeck
 window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH = true;
 
 (function () {
@@ -20,39 +20,39 @@ window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH = true;
   const gate = document.createElement("div");
   gate.id = "firebase-auth-gate";
   gate.style.cssText =
-    "position:fixed;inset:0;z-index:9999;background:rgba(9,11,16,0.96);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:20px;";
+    "position:fixed;inset:0;z-index:9999;background:rgba(9,11,16,0.97);backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:center;padding:20px;";
   gate.innerHTML = `
-    <div style="max-width:440px;width:100%;background:#11141c;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:28px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.6);">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
-        <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#0ea5e9);display:flex;align-items:center;justify-content:center;font-weight:700;">CD</div>
+    <div style="max-width:400px;width:100%;background:#11141c;border:1px solid rgba(255,255,255,0.09);border-radius:18px;padding:30px;color:#f8fafc;box-shadow:0 24px 64px rgba(0,0,0,0.65);">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+        <div style="width:36px;height:36px;border-radius:10px;background:#4f46e5;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:-0.02em;">CD</div>
         <div>
-          <div style="font-size:16px;font-weight:700;">CrewDeck Web (Firebase 인가)</div>
-          <div style="font-size:12px;color:#94a3b8;">허용된 Google 계정으로 로그인해 내 맥 AI 팀에 연결합니다</div>
+          <div style="font-size:16px;font-weight:600;letter-spacing:-0.01em;">CrewDeck</div>
+          <div style="font-size:12px;color:#94a3b8;">팀 워크스페이스 로그인</div>
         </div>
       </div>
 
       <div id="fb-login-step" style="display:flex;flex-direction:column;gap:12px;">
         <button id="fb-btn-google-login" type="button"
-          style="width:100%;padding:12px;border-radius:12px;border:none;background:#6366f1;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">
-          🔐 Google 계정으로 로그인 (lck1315@gmail.com)
+          style="width:100%;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:#f8fafc;color:#0f172a;font-size:13.5px;font-weight:600;cursor:pointer;">
+          Google 계정으로 계속하기
         </button>
         <div id="fb-auth-error" style="display:none;font-size:12px;color:#fda4af;background:rgba(244,63,94,0.12);padding:10px;border-radius:10px;"></div>
       </div>
 
       <div id="fb-backend-step" style="display:none;flex-direction:column;gap:12px;">
-        <div id="fb-user-pill" style="font-size:12px;color:#6ee7b7;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.25);padding:8px 12px;border-radius:10px;"></div>
+        <div id="fb-user-pill" style="font-size:12px;color:#cbd5e1;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);padding:8px 12px;border-radius:10px;"></div>
         <div>
-          <label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:6px;">내 맥 터널 주소 (start_web_tunnel.command 실행 시 생성)</label>
-          <input id="fb-backend-input" type="url" placeholder="https://xxxx.trycloudflare.com"
-            style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.15);background:#090b10;color:#fff;font-size:13px;" />
+          <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">연결 주소</label>
+          <input id="fb-backend-input" type="url" placeholder="https://..."
+            style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:#090b10;color:#fff;font-size:13px;outline:none;" />
         </div>
         <button id="fb-btn-connect" type="button"
-          style="width:100%;padding:11px;border-radius:12px;border:none;background:#10b981;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">
-          🚀 CrewDeck 연결하기
+          style="width:100%;padding:11px;border-radius:10px;border:none;background:#4f46e5;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;">
+          워크스페이스 열기
         </button>
         <button id="fb-btn-logout" type="button"
-          style="width:100%;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.1);background:transparent;color:#94a3b8;font-size:12px;cursor:pointer;">
-          로그아웃
+          style="width:100%;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:#94a3b8;font-size:12px;cursor:pointer;">
+          다른 계정으로 전환
         </button>
       </div>
     </div>
@@ -84,7 +84,6 @@ window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH = true;
     if (window.__startCrewDeckApp) {
       await window.__startCrewDeckApp();
     }
-    // Refresh Firebase ID token every 45 minutes
     setInterval(async () => {
       try {
         window.__CREWDECK_AUTH_TOKEN = await user.getIdToken(true);
@@ -98,7 +97,7 @@ window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH = true;
       const provider = new firebase.auth.GoogleAuthProvider();
       await auth.signInWithPopup(provider);
     } catch (e) {
-      showErr(e.message || "Google 로그인 실패 (Firebase Console에서 Google 로그인 공급자를 켜주세요)");
+      showErr(e.message || "로그인에 실패했습니다. 다시 시도해 주세요.");
     }
   });
 
@@ -120,7 +119,7 @@ window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH = true;
     }
     loginStep.style.display = "none";
     backendStep.style.display = "flex";
-    userPill.textContent = `✅ 인증됨: ${user.email}`;
+    userPill.textContent = `계정: ${user.email}`;
     const saved = localStorage.getItem("crewdeck_backend_url") || "";
     backendInput.value = saved;
     if (paramBackend && saved) {

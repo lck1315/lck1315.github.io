@@ -578,7 +578,7 @@ function updateStaffCountBadges() {
     el.officeActiveCountBadge.textContent = `병렬 실무 투입: ${activeCount}명`;
   }
   if (!state.isRunning && el.runBtnLabel) {
-    el.runBtnLabel.textContent = `전 직원(${activeCount}명) 업무 하달 (실행)`;
+    el.runBtnLabel.textContent = `업무 시작 (${activeCount}명)`;
   }
 }
 
@@ -1198,10 +1198,10 @@ function setRunningState(running) {
   el.btnRunProject.disabled = running;
   el.btnCancelProject.classList.toggle('hidden', !running);
   const activeCount = state.staff.filter((s) => s.enabled).length || 4;
-  el.runBtnIcon.textContent = running ? '⏳' : '🚀';
+  el.runBtnIcon.textContent = '';
   el.runBtnLabel.textContent = running
-    ? `AI 직원(${activeCount}명) 병렬 실행 중...`
-    : `전 직원(${activeCount}명) 업무 하달 (실행)`;
+    ? `진행 중 (${activeCount}명)...`
+    : `업무 시작 (${activeCount}명)`;
 }
 
 function showPipelineBanner(text, spinning) {
@@ -3023,7 +3023,7 @@ function renderQaMessages() {
   if (!el.qaChatMessages) return;
   if (!qaHistory.length) {
     el.qaChatMessages.innerHTML =
-      '<div class="text-[11px] text-slate-400 leading-relaxed">💡 팀을 다시 돌리지 않고, 오른쪽 보고서 내용 중 궁금한 점만 바로 물어보세요!</div>';
+      '<div class="text-[11px] text-slate-400 leading-relaxed">오른쪽 보고서 내용 중 궁금한 점을 바로 질문해 보세요.</div>';
     return;
   }
   el.qaChatMessages.innerHTML = '';
