@@ -19,6 +19,7 @@ function resolveInitialApiBase() {
 const state = {
   apiBase: resolveInitialApiBase(),
   staff: [],
+  ollamaModels: [],
   officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, error }
   currentSessionId: null,
   finalReportMarkdown: '',
@@ -215,6 +216,7 @@ async function checkHealth() {
     const res = await apiFetch('/api/health');
     const data = await res.json();
     const cli = data.cli || {};
+    state.ollamaModels = cli.ollama_models || [];
     el.remoteConnectBanner.classList.add('hidden');
 
     // Always show Google account login status in top bar
@@ -438,6 +440,49 @@ async function toggleStaffEnabled(staffId, enabled) {
   }
 }
 
+function populateEditorModelOptions(engineOverride, currentModel = '') {
+  el.editorModelOverride.innerHTML = '<option value="">전역 모델 설정 따름</option>';
+
+  const geminiModels = [
+    { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro (고성능 · 심층 추론)' },
+    { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash (균형 · 빠른 속도)' },
+    { value: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (초고속 · 경량)' },
+  ];
+  const ollamaList = state.ollamaModels.length ? state.ollamaModels : ['gemma4:latest', 'gemma4:e4b'];
+
+  if (!engineOverride || engineOverride === 'gemini') {
+    const grp = document.createElement('optgroup');
+    grp.label = 'Google Gemini CLI';
+    geminiModels.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m.value;
+      opt.textContent = m.label;
+      grp.appendChild(opt);
+    });
+    el.editorModelOverride.appendChild(grp);
+  }
+
+  if (!engineOverride || engineOverride === 'ollama') {
+    const grp = document.createElement('optgroup');
+    grp.label = 'Ollama 로컬 모델';
+    ollamaList.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      grp.appendChild(opt);
+    });
+    el.editorModelOverride.appendChild(grp);
+  }
+
+  if (currentModel && ![...el.editorModelOverride.options].some((o) => o.value === currentModel)) {
+    const customOpt = document.createElement('option');
+    customOpt.value = currentModel;
+    customOpt.textContent = currentModel;
+    el.editorModelOverride.appendChild(customOpt);
+  }
+  el.editorModelOverride.value = currentModel || '';
+}
+
 function openStaffEditor(mode, member = null) {
   el.editorMode.value = mode;
   if (mode === 'create') {
@@ -450,7 +495,7 @@ function openStaffEditor(mode, member = null) {
     el.editorExpertise.value = '';
     el.editorMaxChars.value = 1500;
     el.editorEngineOverride.value = '';
-    el.editorModelOverride.value = '';
+    populateEditorModelOptions('', '');
     el.editorPrompt.value = '';
     el.btnDeleteStaff.classList.add('hidden');
   } else {
@@ -463,7 +508,7 @@ function openStaffEditor(mode, member = null) {
     el.editorExpertise.value = member.expertise || '';
     el.editorMaxChars.value = member.max_chars || 1500;
     el.editorEngineOverride.value = member.engine_override || '';
-    el.editorModelOverride.value = member.model_override || '';
+    populateEditorModelOptions(member.engine_override || '', member.model_override || '');
     el.editorPrompt.value = member.system_prompt;
     el.btnDeleteStaff.classList.remove('hidden');
   }
@@ -980,6 +1025,9 @@ el.btnNewProject.addEventListener('click', () => {
 });
 
 el.btnAddStaff.addEventListener('click', () => openStaffEditor('create'));
+el.editorEngineOverride.addEventListener('change', () => {
+  populateEditorModelOptions(el.editorEngineOverride.value, el.editorModelOverride.value);
+});
 el.btnCloseEditorModal.addEventListener('click', closeStaffEditor);
 el.btnCancelEditor.addEventListener('click', closeStaffEditor);
 el.btnCloseOutputModal.addEventListener('click', closeStaffOutputModal);
