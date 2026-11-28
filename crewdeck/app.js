@@ -172,6 +172,9 @@ const el = {
   staffRosterList: document.getElementById('staff-roster-list'),
   btnAddStaff: document.getElementById('btn-add-staff'),
   btnResetStaff: document.getElementById('btn-reset-staff'),
+  cmdActiveTeamBadge: document.getElementById('cmd-active-team-badge'),
+  cmdActiveTeamName: document.getElementById('cmd-active-team-name'),
+  officeActiveTeamBadge: document.getElementById('office-active-team-badge'),
 
   virtualOfficeGrid: document.getElementById('virtual-office-grid'),
   handoffPlanBoard: document.getElementById('handoff-plan-board'),
@@ -503,7 +506,7 @@ function handleWsEvent(evt) {
       }
       setRunningState(true);
       resetOfficeForNewRun();
-      showPipelineBanner('팀장이 업무 지시를 분석하고 있습니다...', true);
+      showPipelineBanner(`[${state.activeTeamName || '선택된 팀'}] 업무 지시를 분석하고 있습니다...`, true);
       break;
 
     case 'instruction_sync':
@@ -515,10 +518,8 @@ function handleWsEvent(evt) {
       break;
 
     case 'workspace_sync':
-      if (evt.kind === 'departments_updated') {
+      if (evt.kind === 'departments_updated' || evt.kind === 'staff_updated') {
         loadDepartments();
-        loadStaff();
-      } else if (evt.kind === 'staff_updated') {
         loadStaff();
       } else if (evt.kind === 'history_updated') {
         loadHistoryList();
@@ -618,16 +619,32 @@ function updateStaffCountBadges() {
     el.staffCountBadge.textContent = `활성 ${activeCount} / 총 ${totalCount}명`;
   }
   if (el.officeActiveCountBadge) {
-    el.officeActiveCountBadge.textContent = `병렬 실무 투입: ${activeCount}명`;
+    el.officeActiveCountBadge.textContent = `투입 ${activeCount}명`;
+  }
+  const teamLabel = state.activeTeamName || '기본 종합팀';
+  if (el.cmdActiveTeamName) {
+    el.cmdActiveTeamName.textContent = `선택 팀: ${teamLabel} (${activeCount}명)`;
+  }
+  if (el.officeActiveTeamBadge) {
+    el.officeActiveTeamBadge.textContent = teamLabel;
   }
   if (!state.isRunning && el.runBtnLabel) {
-    el.runBtnLabel.textContent = `업무 시작 (${activeCount}명)`;
+    el.runBtnLabel.textContent = `업무 실행 (${activeCount}명)`;
   }
 }
 
 async function loadStaff() {
-  const res = await fetch('/api/staff');
-  state.staff = await res.json();
+  const [staffRes, teamRes] = await Promise.all([
+    fetch('/api/staff'),
+    fetch('/api/staff/active-team').catch(() => null),
+  ]);
+  state.staff = await staffRes.json();
+  if (teamRes && teamRes.ok) {
+    try {
+      const teamData = await teamRes.json();
+      if (teamData && teamData.name) state.activeTeamName = teamData.name;
+    } catch { }
+  }
   state.staff.forEach((s) => {
     if (!state.officeStatus[s.id]) {
       state.officeStatus[s.id] = { status: 'idle' };
@@ -658,27 +675,27 @@ function renderStaffRoster() {
     const mInfo = getEffectiveModelInfo(member);
     const card = document.createElement('div');
     card.className = `rounded-lg border px-3 py-2.5 transition ${member.enabled
-      ? 'bg-[#141417] border-zinc-800/90 hover:border-zinc-700'
-      : 'bg-[#0c0c0e] border-zinc-900 opacity-50'
+      ? 'bg-[#1a1a20] border-zinc-700 hover:border-zinc-500'
+      : 'bg-[#0d0d10] border-zinc-800 opacity-60'
       }`;
 
     card.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="text-base shrink-0 opacity-85">${escapeHtml(member.avatar || '•')}</span>
+          <span class="text-base shrink-0">${escapeHtml(member.avatar || '•')}</span>
           <div class="min-w-0">
-            <div class="text-xs font-medium text-zinc-100 truncate">${escapeHtml(member.name)}</div>
-            <div class="text-[10px] text-zinc-500 truncate font-mono">${escapeHtml(mInfo.model)}</div>
+            <div class="text-xs font-bold text-white truncate">${escapeHtml(member.name)}</div>
+            <div class="text-[10px] text-zinc-300 truncate font-mono">${escapeHtml(mInfo.model)}</div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" data-edit-id="${escapeHtml(member.id)}"
-            class="text-[11px] px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 cursor-pointer">
+            class="text-[11px] px-2.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-600 font-medium cursor-pointer">
             편집
           </button>
           <label class="relative inline-flex items-center cursor-pointer" title="활성화 토글">
             <input type="checkbox" data-toggle-id="${escapeHtml(member.id)}" class="sr-only peer" ${member.enabled ? 'checked' : ''}>
-            <div class="w-8 h-4 bg-zinc-800 rounded-full peer peer-checked:bg-zinc-200 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-400 peer-checked:after:bg-zinc-950 after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
+            <div class="w-8 h-4 bg-zinc-700 rounded-full peer peer-checked:bg-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 peer-checked:after:bg-black after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
           </label>
         </div>
       </div>
@@ -1061,17 +1078,17 @@ function getStatusBadgeHtml(st) {
   const status = st.status || 'idle';
   switch (status) {
     case 'thinking':
-      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-zinc-200 border border-zinc-700">분석 중</span>`;
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-800 text-white border border-zinc-500">분석 중</span>`;
     case 'working': {
       const elapsed = st.started_at ? Math.max(0, Math.floor(Date.now() / 1000 - st.started_at)) : 0;
-      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-200 text-zinc-950 font-semibold" data-timer-started="${st.started_at || ''}">${elapsed}s</span>`;
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-white text-black font-bold" data-timer-started="${st.started_at || ''}">작성 ${elapsed}s</span>`;
     }
     case 'done':
-      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-zinc-300 border border-zinc-700">완료</span>`;
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-800 text-white border border-zinc-600">완료 ✓</span>`;
     case 'error':
-      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-900 text-zinc-400 border border-zinc-700">오류</span>`;
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-zinc-900 text-zinc-200 border border-zinc-600">오류</span>`;
     default:
-      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono text-zinc-600">대기</span>`;
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-zinc-900 text-zinc-300 border border-zinc-700">대기</span>`;
   }
 }
 
@@ -1081,7 +1098,7 @@ function renderVirtualOffice() {
 
   if (visibleStaff.length === 0) {
     el.virtualOfficeGrid.innerHTML = `
-      <div class="col-span-full py-6 text-center text-xs text-zinc-600">
+      <div class="col-span-full py-6 text-center text-xs text-zinc-300">
         활성화된 팀원이 없습니다.
       </div>`;
     return;
@@ -1091,11 +1108,11 @@ function renderVirtualOffice() {
     const st = state.officeStatus[member.id] || { status: 'idle' };
     const status = st.status || 'idle';
 
-    let cardBorder = 'border-zinc-800/80 bg-[#141417]';
-    if (status === 'thinking') cardBorder = 'border-zinc-600 bg-[#18181b] card-thinking';
-    else if (status === 'working') cardBorder = 'border-zinc-400 bg-[#18181b]';
-    else if (status === 'done') cardBorder = 'border-zinc-700 bg-[#141417] hover:border-zinc-500';
-    else if (status === 'error') cardBorder = 'border-zinc-700 bg-[#141417] opacity-75';
+    let cardBorder = 'border-zinc-700 bg-[#1a1a20]';
+    if (status === 'thinking') cardBorder = 'border-zinc-400 bg-[#202028] card-thinking';
+    else if (status === 'working') cardBorder = 'border-white bg-[#202028]';
+    else if (status === 'done') cardBorder = 'border-zinc-500 bg-[#1a1a20] hover:border-white';
+    else if (status === 'error') cardBorder = 'border-zinc-600 bg-[#1a1a20]';
 
     const canInspect = Boolean(st.output || st.partial_output || st.error || st.assigned_task || status !== 'idle');
     const card = document.createElement('div');
@@ -1103,7 +1120,7 @@ function renderVirtualOffice() {
 
     const taskPreview = st.assigned_task
       ? escapeHtml(st.assigned_task)
-      : escapeHtml(st.message || '대기 중');
+      : escapeHtml(st.message || '업무 지시 대기 중');
 
     const liveSnippet = st.partial_output
       ? escapeHtml(st.partial_output.replace(/\s+/g, ' ').slice(-90))
@@ -1112,21 +1129,21 @@ function renderVirtualOffice() {
     card.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-sm shrink-0 opacity-85">${escapeHtml(member.avatar || '•')}</span>
-          <span class="text-xs font-medium text-zinc-100 truncate">${escapeHtml(member.name)}</span>
+          <span class="text-sm shrink-0">${escapeHtml(member.avatar || '•')}</span>
+          <span class="text-xs font-bold text-white truncate">${escapeHtml(member.name)}</span>
         </div>
         ${getStatusBadgeHtml(st)}
       </div>
 
-      <p class="text-[11px] text-zinc-400 line-clamp-2 leading-relaxed min-h-[1.9rem]">${taskPreview}</p>
+      <p class="text-[11px] text-zinc-200 line-clamp-2 leading-relaxed min-h-[1.9rem]">${taskPreview}</p>
 
       ${status === 'working'
         ? `<div class="flex flex-col gap-1">
-               <div data-live-preview="${escapeHtml(member.id)}" class="text-[10px] font-mono text-zinc-300 bg-[#09090b] rounded px-2 py-1 truncate">${liveSnippet || '작성 중...'}</div>
-               <div class="working-progress-bar h-0.5 rounded-full w-full"></div>
+               <div data-live-preview="${escapeHtml(member.id)}" class="text-[10px] font-mono text-white bg-[#070709] border border-zinc-700 rounded px-2 py-1 truncate">${liveSnippet || '작성 중...'}</div>
+               <div class="working-progress-bar h-1 rounded-full w-full"></div>
              </div>`
         : canInspect
-          ? '<div class="text-[10px] text-zinc-500 hover:text-zinc-200 flex items-center justify-between pt-1 border-t border-zinc-800/80"><span>결과 보기</span><span>→</span></div>'
+          ? '<div class="text-[10px] font-semibold text-zinc-200 hover:text-white flex items-center justify-between pt-1.5 border-t border-zinc-700"><span>결과 보기</span><span>→</span></div>'
           : ''
       }
     `;
@@ -2612,24 +2629,25 @@ function renderDepartmentList() {
   if (!el.departmentList) return;
   el.departmentList.innerHTML = '';
   departmentsList.forEach((dept) => {
+    const isActive = Boolean(dept.is_active);
     const chip = document.createElement('div');
-    chip.className = `inline-flex items-center gap-1 rounded-md border text-[11px] transition ${dept.is_custom
-      ? 'bg-zinc-800/80 border-zinc-700 text-zinc-100 hover:bg-zinc-800'
-      : 'bg-[#141417] border-zinc-800 text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100'
+    chip.className = `inline-flex items-center gap-1 rounded-md border text-[11px] transition ${isActive
+      ? 'bg-white border-white text-black font-bold shadow-sm'
+      : 'bg-[#1a1a20] border-zinc-700 text-zinc-100 hover:bg-zinc-800 hover:border-zinc-500 font-medium'
       }`;
 
     const labelBtn = document.createElement('button');
     labelBtn.type = 'button';
-    labelBtn.className = 'px-2 py-1 flex items-center gap-1 cursor-pointer';
+    labelBtn.className = 'px-2.5 py-1 flex items-center gap-1 cursor-pointer';
     labelBtn.title = dept.description || dept.name;
     const cleanName = String(dept.name || '').replace(/^[^\w가-힣]+/, '').trim() || dept.name;
-    labelBtn.innerHTML = `<span>${escapeHtml(cleanName)}</span><span class="text-[10px] font-mono text-zinc-500">${dept.staff_count}</span>`;
+    labelBtn.innerHTML = `${isActive ? '<span>✓</span>' : ''}<span>${escapeHtml(cleanName)}</span><span class="text-[10px] font-mono ${isActive ? 'text-zinc-700' : 'text-zinc-400'}">(${dept.staff_count})</span>`;
     labelBtn.addEventListener('click', async () => {
       try {
         const res = await fetch(`/api/departments/${encodeURIComponent(dept.id)}/activate`, { method: 'POST' });
         if (!res.ok) throw new Error('부서 전환 실패');
-        await loadStaff();
-        showToast(`'${dept.name}' 부서로 전환되었습니다!`, 'success');
+        await Promise.all([loadStaff(), loadDepartments()]);
+        showToast(`'${cleanName}' 팀으로 전환되었습니다!`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -2638,7 +2656,7 @@ function renderDepartmentList() {
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
-    editBtn.className = 'px-1.5 py-1 text-slate-400 hover:text-indigo-200 cursor-pointer';
+    editBtn.className = `px-1.5 py-1 cursor-pointer ${isActive ? 'text-zinc-700 hover:text-black' : 'text-zinc-400 hover:text-white'}`;
     editBtn.title = '이 부서 구성 수정';
     editBtn.textContent = '✎';
     editBtn.addEventListener('click', async (e) => {
@@ -2932,6 +2950,9 @@ async function sendDeptBuilderChat() {
 el.btnCreateDept.addEventListener('click', () => openDeptBuilder(null));
 if (el.btnEditTeamChat) {
   el.btnEditTeamChat.addEventListener('click', () => openTeamChatEditor());
+}
+if (el.cmdActiveTeamBadge) {
+  el.cmdActiveTeamBadge.addEventListener('click', () => openTeamChatEditor());
 }
 if (el.teamChatQuickPrompts) {
   el.teamChatQuickPrompts.querySelectorAll('[data-team-prompt]').forEach((btn) => {
