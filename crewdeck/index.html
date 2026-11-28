@@ -8,16 +8,35 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_6" />
+  <link rel="stylesheet" href="./style.css?v=20261129_7" />
   <script>
+    const MONO_ACCENT = {
+      50: '#fafafa',
+      100: '#f4f4f5',
+      200: '#e4e4e7',
+      300: '#d4d4d8',
+      400: '#a1a1aa',
+      500: '#52525b',
+      600: '#3f3f46',
+      700: '#27272a',
+      800: '#18181b',
+      900: '#111113',
+      950: '#09090b',
+    };
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
           colors: {
-            obsidian: '#090b10',
-            panel: '#11141c',
-            card: '#161a24',
+            obsidian: '#09090b',
+            panel: '#111113',
+            card: '#18181b',
+            slate: MONO_ACCENT,
+            indigo: MONO_ACCENT,
+            violet: MONO_ACCENT,
+            sky: MONO_ACCENT,
+            emerald: MONO_ACCENT,
+            amber: MONO_ACCENT,
           },
           fontFamily: {
             sans: ['-apple-system', 'BlinkMacSystemFont', '"Apple SD Gothic Neo"', '"Pretendard"', 'sans-serif'],
@@ -30,110 +49,107 @@
 </head>
 
 <body
-  class="bg-obsidian text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  class="bg-obsidian text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-zinc-700 selection:text-white">
 
-  <!-- Top Header Bar (Minimal macOS Toolbar) -->
+  <!-- Minimal Monochrome Top Bar -->
   <header
-    class="border-b border-white/[0.07] bg-panel/90 backdrop-blur-xl px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
-    <div class="flex items-center gap-2.5">
-      <div class="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
-        <span class="text-[11px] font-bold text-white tracking-tight">CD</span>
-      </div>
+    class="border-b border-zinc-800/80 bg-[#0c0c0e]/95 backdrop-blur-md px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
+    <div class="flex items-center gap-3">
       <div class="flex items-center gap-2">
-        <h1 class="text-sm font-semibold tracking-tight text-white">CrewDeck</h1>
-        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-white/[0.06] text-slate-400">Workspace</span>
-      </div>
-    </div>
-
-    <div class="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5 sm:pb-0">
-      <!-- Account Status Badge -->
-      <div id="account-status-badge" title="연결된 계정"
-        class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border border-white/[0.07] bg-white/[0.03] text-slate-300">
-        <span id="account-status-dot" class="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
-        <span id="account-status-text" class="truncate max-w-[140px]">확인 중...</span>
+        <div class="w-6 h-6 rounded-md bg-zinc-100 flex items-center justify-center shrink-0">
+          <span class="text-[10px] font-bold text-zinc-950 tracking-tight">CD</span>
+        </div>
+        <h1 class="text-sm font-semibold tracking-tight text-zinc-100">CrewDeck</h1>
       </div>
 
-      <!-- Active Default Model Badge -->
+      <span class="w-px h-3.5 bg-zinc-800"></span>
+
+      <!-- Compact Connection Status -->
       <button id="cli-status-badge" type="button" title="클릭하여 연결 상태 확인"
-        class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08] transition cursor-pointer">
-        <span id="cli-status-dot" class="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
-        <span id="cli-status-text" class="text-slate-200 font-mono truncate max-w-[170px]">연결 중...</span>
+        class="flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition cursor-pointer">
+        <span id="cli-status-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0"></span>
+        <span id="cli-status-text" class="font-mono truncate max-w-[160px]">연결 중...</span>
       </button>
+
+      <!-- Kept hidden for JS compatibility -->
+      <div id="account-status-badge" class="hidden">
+        <span id="account-status-dot"></span>
+        <span id="account-status-text"></span>
+      </div>
 
       <button id="btn-cli-login" type="button" title="계정 로그인"
-        class="hidden px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition cursor-pointer">
+        class="hidden px-2 py-0.5 rounded-md text-[11px] font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition cursor-pointer">
         로그인
       </button>
+    </div>
 
-      <span class="hidden sm:inline-block w-px h-4 bg-white/[0.08] mx-0.5"></span>
+    <div class="flex items-center gap-1 overflow-x-auto max-w-full">
+      <button id="btn-new-project" type="button"
+        class="px-2.5 py-1 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-zinc-800/70 transition cursor-pointer">
+        새 작업
+      </button>
+
+      <button id="btn-open-history" type="button"
+        class="px-2.5 py-1 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-zinc-800/70 transition flex items-center gap-1 cursor-pointer">
+        <span>기록</span>
+        <span id="history-count-badge" class="px-1.5 rounded bg-zinc-800 text-zinc-400 text-[10px] font-mono">0</span>
+      </button>
 
       <button id="btn-open-autopilot" type="button" title="자동화 스케줄 및 대기열"
-        class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border border-white/[0.08] transition flex items-center gap-1.5 cursor-pointer">
+        class="px-2.5 py-1 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-zinc-800/70 transition flex items-center gap-1 cursor-pointer">
         <span>자동화</span>
         <span id="autopilot-badge"
-          class="hidden px-1.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-mono">ON</span>
+          class="hidden px-1.5 rounded bg-zinc-200 text-zinc-950 text-[10px] font-mono font-semibold">ON</span>
       </button>
 
       <button id="btn-company-memory" type="button" title="회사 배경지식 및 보고 규칙"
-        class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border border-white/[0.08] transition cursor-pointer">
+        class="px-2.5 py-1 rounded-md text-xs text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition cursor-pointer">
         회사 정보
       </button>
 
       <button id="btn-engine-settings" type="button" title="모델 및 실행 설정"
-        class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border border-white/[0.08] transition cursor-pointer">
+        class="px-2.5 py-1 rounded-md text-xs text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition cursor-pointer">
         설정
       </button>
 
-      <button id="btn-new-project" type="button"
-        class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border border-white/[0.08] transition cursor-pointer">
-        + 새 작업
-      </button>
-
-      <button id="btn-open-history" type="button"
-        class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-400/25 transition flex items-center gap-1.5 cursor-pointer">
-        <span>기록</span>
-        <span id="history-count-badge" class="px-1.5 rounded-full bg-indigo-500/30 text-[10px] font-mono">0</span>
-      </button>
-
-      <!-- Minimal Sync Dot -->
-      <div id="ws-status-badge" title="실시간 동기화"
-        class="hidden md:flex items-center gap-1 px-1.5 py-1 rounded-full text-[10px] font-mono text-slate-500">
-        <span id="ws-dot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+      <div id="ws-status-badge" title="실시간 동기화" class="hidden md:flex items-center pl-1.5">
+        <span id="ws-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-600"></span>
         <span id="ws-text" class="sr-only">동기화</span>
       </div>
     </div>
   </header>
 
-  <!-- Mobile App-Style Section Switcher (Visible on phones/tablets) -->
+  <!-- Mobile Section Switcher -->
   <nav id="mobile-nav-bar"
-    class="lg:hidden sticky top-[52px] z-20 bg-panel/95 backdrop-blur-md border-b border-white/[0.08] px-3 py-2 grid grid-cols-2 gap-2">
+    class="lg:hidden sticky top-[45px] z-20 bg-[#0c0c0e]/95 backdrop-blur-md border-b border-zinc-800 px-3 py-1.5 grid grid-cols-2 gap-1.5">
     <button id="mob-tab-command" type="button"
-      class="mobile-tab-btn active py-2 rounded-xl text-xs font-semibold text-center cursor-pointer">
-      👔 지시 · 질문 · 현황
+      class="mobile-tab-btn active py-1.5 rounded-lg text-xs font-medium text-center cursor-pointer">
+      작업 제어
     </button>
     <button id="mob-tab-report" type="button"
-      class="mobile-tab-btn py-2 rounded-xl text-xs font-semibold text-center cursor-pointer">
-      📑 보고서 · 스튜디오
+      class="mobile-tab-btn py-1.5 rounded-lg text-xs font-medium text-center cursor-pointer">
+      보고서
     </button>
   </nav>
 
   <!-- Main Workspace Grid -->
-  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 p-2.5 sm:p-5 max-w-[1760px] w-full mx-auto">
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 p-2.5 sm:p-4 max-w-[1720px] w-full mx-auto">
 
-    <!-- Left Panel: All Controls (Reorderable via Drag & Drop) -->
+    <!-- Left Panel: Minimal Control Column -->
     <aside id="section-command"
-      class="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5 lg:max-h-[calc(100vh-4.8rem)] lg:overflow-y-auto lg:pr-1">
+      class="lg:col-span-5 xl:col-span-4 flex flex-col gap-2.5 lg:max-h-[calc(100vh-4.2rem)] lg:overflow-y-auto lg:pr-1">
 
-      <!-- Layout Control Micro-Bar -->
-      <div class="flex items-center justify-between px-1 text-[11px] text-slate-400">
-        <span>카드 상단 <strong class="text-slate-300 font-mono">⋮⋮</strong> 를 끌어 위아래 배치 변경</span>
-        <div class="flex items-center gap-1.5">
+      <!-- Subtle Layout Bar -->
+      <div class="flex items-center justify-between px-1 text-[11px] text-zinc-500">
+        <span>⋮⋮ 드래그하여 배치 변경</span>
+        <div class="flex items-center gap-2">
           <button id="btn-save-panel-layout" type="button"
-            class="px-2 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/30 cursor-pointer">
-            배치 저장
+            class="text-zinc-400 hover:text-zinc-100 transition cursor-pointer">
+            저장
           </button>
+          <span class="text-zinc-700">·</span>
           <button id="btn-reset-panel-layout" type="button"
-            class="px-2 py-0.5 rounded bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 cursor-pointer">
+            class="text-zinc-500 hover:text-zinc-300 transition cursor-pointer">
             초기화
           </button>
         </div>
@@ -141,137 +157,130 @@
 
       <!-- 1. CEO Instruction Box -->
       <section data-panel-id="command"
-        class="left-panel-card bg-panel border border-white/[0.07] rounded-2xl p-4 flex flex-col gap-3 shrink-0 transition">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-semibold tracking-wide text-slate-200 flex items-center gap-1.5">
+        class="left-panel-card bg-panel border border-zinc-800/90 rounded-xl p-3.5 flex flex-col gap-2.5 shrink-0 transition">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
             <span
-              class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200 select-none font-mono"
+              class="panel-drag-handle cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-300 select-none font-mono"
               title="끌어서 순서 변경">⋮⋮</span>
             업무 지시
           </h2>
-          <label class="flex items-center gap-1.5 text-[11px] font-mono text-slate-300 cursor-pointer select-none"
-            title="체크 해제 시 Enter는 줄바꿈으로 동작하고 Cmd/Ctrl+Enter 또는 실행 버튼으로 실행합니다">
-            <input id="chk-enter-run" type="checkbox" checked
-              class="rounded bg-slate-950 border-slate-600 text-indigo-500 focus:ring-indigo-500" />
-            <span>Enter 실행</span>
-          </label>
-        </div>
-
-        <!-- Quick Prompt Templates -->
-        <div class="flex flex-wrap gap-1.5">
-          <button type="button" data-quick-prompt="이번 주 핵심 성과, 이슈, 다음 주 실행 계획을 포함한 주간 임원 보고서를 작성해 줘."
-            class="text-[10px] px-2 py-1 rounded-md bg-slate-800/80 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-200 border border-slate-700/80 transition cursor-pointer">📊
-            주간 보고서</button>
-          <button type="button" data-quick-prompt="주제에 맞는 8장 분량의 핵심 프레젠테이션 PPT 슬라이드 구성안과 발표 대본을 작성해 줘."
-            class="text-[10px] px-2 py-1 rounded-md bg-slate-800/80 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-200 border border-slate-700/80 transition cursor-pointer">🎞️
-            PPT 기획안</button>
-          <button type="button" data-quick-prompt="신규 AI 서비스 아이템의 시장성, 수익 모델, MVP 개발 로드맵, 리스크 분석을 작성해 줘."
-            class="text-[10px] px-2 py-1 rounded-md bg-slate-800/80 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-200 border border-slate-700/80 transition cursor-pointer">💡
-            신사업 기획</button>
-          <button type="button" data-quick-prompt="주요 경쟁사 3곳의 장단점 비교표, 차별화 전략, 당장 실행할 마케팅 액션을 도출해 줘."
-            class="text-[10px] px-2 py-1 rounded-md bg-slate-800/80 hover:bg-indigo-600/30 text-slate-300 hover:text-indigo-200 border border-slate-700/80 transition cursor-pointer">🔍
-            경쟁사 분석</button>
-        </div>
-
-        <textarea id="ceo-instruction" rows="3" placeholder="예: 오늘 날씨 PPT로 만들어줘 / 신규 서비스 사업계획서 써줘 (파일 드래그 첨부 가능)"
-          class="w-full rounded-lg bg-slate-950/90 border border-slate-700/80 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/50 outline-none p-3 text-base sm:text-sm text-slate-100 placeholder-slate-500 resize-y leading-relaxed"></textarea>
-
-        <!-- Universal Document Attachments & Drag-and-Drop Bar -->
-        <div id="file-drop-zone"
-          class="flex flex-col gap-1.5 rounded-xl border border-dashed border-white/[0.12] bg-obsidian/40 p-2.5 transition">
-          <div class="flex items-center justify-between gap-2">
-            <input id="file-input-attach" type="file" multiple
-              accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.txt,.md,.csv,.json,.py,.js,.ts,.html,.htm,.css,.log,.yaml,.yml,.xml"
-              class="hidden" />
-            <button id="btn-attach-files" type="button"
-              class="text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/[0.08] transition flex items-center gap-1.5 cursor-pointer shrink-0">
-              <span>📎 파일 첨부 / 드래그 드롭</span>
-            </button>
-            <span id="attach-count-hint"
-              class="text-[10px] text-slate-400 font-mono truncate">PDF·Word·Excel·PPT·CSV·코드</span>
+          <div class="flex items-center gap-3 text-[11px] text-zinc-400">
+            <label class="flex items-center gap-1.5 cursor-pointer select-none" title="팀장 1차 검수 및 부서 연계 협업">
+              <input id="chk-meeting-mode" type="checkbox" checked class="rounded bg-zinc-950 border-zinc-700" />
+              <span>검수·연계</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer select-none"
+              title="체크 해제 시 Enter는 줄바꿈으로 동작">
+              <input id="chk-enter-run" type="checkbox" checked class="rounded bg-zinc-950 border-zinc-700" />
+              <span>Enter 실행</span>
+            </label>
           </div>
-          <div id="attached-files-list" class="hidden flex-wrap gap-1.5"></div>
         </div>
 
-        <!-- 2nd-Round AI Manager Review & Inter-Department Handoff Mode -->
-        <label
-          class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none px-2.5 py-1.5 rounded-lg bg-slate-900/70 border border-slate-800 hover:border-indigo-500/40 transition">
-          <input id="chk-meeting-mode" type="checkbox" checked
-            class="rounded bg-slate-950 border-slate-600 text-indigo-500 focus:ring-indigo-500" />
-          <span>🤝 <strong>팀장 1차 검수 · 부서 연계(Handoff)</strong></span>
-        </label>
+        <!-- Clean Minimal Templates -->
+        <div class="flex flex-wrap gap-1">
+          <button type="button" data-quick-prompt="이번 주 핵심 성과, 이슈, 다음 주 실행 계획을 포함한 주간 임원 보고서를 작성해 줘."
+            class="text-[11px] px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer">주간 보고서</button>
+          <button type="button" data-quick-prompt="주제에 맞는 8장 분량의 핵심 프레젠테이션 PPT 슬라이드 구성안과 발표 대본을 작성해 줘."
+            class="text-[11px] px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer">PPT 기획안</button>
+          <button type="button" data-quick-prompt="신규 AI 서비스 아이템의 시장성, 수익 모델, MVP 개발 로드맵, 리스크 분석을 작성해 줘."
+            class="text-[11px] px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer">신사업 기획</button>
+          <button type="button" data-quick-prompt="주요 경쟁사 3곳의 장단점 비교표, 차별화 전략, 당장 실행할 마케팅 액션을 도출해 줘."
+            class="text-[11px] px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer">경쟁사 분석</button>
+        </div>
 
-        <div class="flex items-center gap-2">
-          <button id="btn-run-project" type="button"
-            class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm transition flex items-center justify-center gap-2 cursor-pointer">
-            <span id="run-btn-icon" class="hidden"></span>
-            <span id="run-btn-label">업무 시작</span>
-          </button>
-          <button id="btn-cancel-project" type="button" title="현재 작업 중지"
-            class="hidden py-2.5 px-3 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 text-rose-200 border border-rose-500/30 font-semibold text-xs transition cursor-pointer shrink-0">
-            중지
-          </button>
+        <textarea id="ceo-instruction" rows="3" placeholder="지시할 업무 내용을 입력하세요 (파일 드래그 첨부 가능)"
+          class="w-full rounded-lg bg-[#09090b] border border-zinc-800 focus:border-zinc-500 outline-none p-3 text-sm text-zinc-100 placeholder-zinc-600 resize-y leading-relaxed"></textarea>
+
+        <!-- Compact Action & Attachment Row -->
+        <div id="file-drop-zone" class="flex flex-col gap-2">
+          <div id="attached-files-list" class="hidden flex-wrap gap-1.5"></div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <input id="file-input-attach" type="file" multiple
+                accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.txt,.md,.csv,.json,.py,.js,.ts,.html,.htm,.css,.log,.yaml,.yml,.xml"
+                class="hidden" />
+              <button id="btn-attach-files" type="button"
+                class="px-2.5 py-2 rounded-lg text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition cursor-pointer shrink-0">
+                + 파일 첨부
+              </button>
+              <span id="attach-count-hint" class="hidden text-[10px] text-zinc-500 font-mono truncate"></span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button id="btn-cancel-project" type="button" title="현재 작업 중지"
+                class="hidden py-2 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 font-medium text-xs transition cursor-pointer shrink-0">
+                중지
+              </button>
+              <button id="btn-run-project" type="button"
+                class="py-2 px-5 rounded-lg bg-zinc-100 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed text-zinc-950 font-semibold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <span id="run-btn-icon" class="hidden"></span>
+                <span id="run-btn-label">업무 실행</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Pipeline Stage Banner -->
         <div id="pipeline-banner"
-          class="hidden rounded-lg px-3 py-2 text-xs border border-slate-700/70 bg-slate-900/80 text-slate-300 flex items-center gap-2">
-          <span id="pipeline-spinner" class="w-2 h-2 rounded-full bg-sky-400 animate-ping shrink-0"></span>
+          class="hidden rounded-lg px-3 py-2 text-xs border border-zinc-800 bg-[#09090b] text-zinc-300 flex items-center gap-2">
+          <span id="pipeline-spinner" class="w-1.5 h-1.5 rounded-full bg-zinc-200 animate-ping shrink-0"></span>
           <span id="pipeline-stage-text" class="leading-snug">준비 중...</span>
         </div>
       </section>
 
-      <!-- 2. Quick Report Q&A Chat (Resizable height) -->
+      <!-- 2. Quick Report Q&A Chat -->
       <section id="section-quick-qa" data-panel-id="qa"
-        class="left-panel-card bg-panel border border-white/[0.07] rounded-2xl p-4 flex flex-col gap-2.5 shrink-0 transition">
+        class="left-panel-card bg-panel border border-zinc-800/90 rounded-xl p-3.5 flex flex-col gap-2 shrink-0 transition">
         <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xs font-semibold tracking-wide text-slate-200 flex items-center gap-1.5">
+          <h2 class="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
             <span
-              class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200 select-none font-mono"
+              class="panel-drag-handle cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-300 select-none font-mono"
               title="끌어서 순서 변경">⋮⋮</span>
             문서 Q&amp;A
           </h2>
           <div class="flex items-center gap-1.5">
             <select id="qa-model-select" title="질문에 사용할 모델"
-              class="max-w-[145px] rounded-lg bg-obsidian border border-white/[0.09] px-2 py-0.5 text-[10px] font-mono text-slate-300 outline-none cursor-pointer">
+              class="max-w-[135px] rounded-md bg-[#09090b] border border-zinc-800 px-2 py-0.5 text-[10px] font-mono text-zinc-400 outline-none cursor-pointer">
               <option value="">기본 모델</option>
             </select>
-            <button id="btn-qa-clear" type="button" title="대화 비우기"
-              class="text-[10px] px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 cursor-pointer">
+            <button id="btn-qa-clear" type="button"
+              class="text-[11px] px-1.5 py-0.5 rounded text-zinc-500 hover:text-zinc-200 cursor-pointer">
               비우기
             </button>
           </div>
         </div>
 
         <div id="qa-chat-messages"
-          class="rounded-xl bg-obsidian/70 border border-white/[0.06] p-2.5 flex flex-col gap-2 h-[135px] min-h-[84px] max-h-[520px] resize-y overflow-y-auto text-xs">
-          <div class="text-[11px] text-slate-400 leading-relaxed">
-            오른쪽 보고서 내용 중 궁금한 점을 바로 질문해 보세요.
+          class="rounded-lg bg-[#09090b] border border-zinc-800/80 p-2.5 flex flex-col gap-2 h-[120px] min-h-[80px] max-h-[500px] resize-y overflow-y-auto text-xs">
+          <div class="text-[11px] text-zinc-500 leading-relaxed">
+            보고서 내용 중 궁금한 점을 바로 질문하세요.
           </div>
         </div>
 
         <div class="flex items-center gap-1.5">
-          <input id="qa-chat-input" type="text" placeholder="예: 이 중에서 가장 핵심 리스크 1가지만 쉽게 설명해줘"
-            class="flex-1 rounded-xl bg-obsidian border border-white/[0.1] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-indigo-400 outline-none" />
+          <input id="qa-chat-input" type="text" placeholder="보고서에 대해 질문하기..."
+            class="flex-1 rounded-lg bg-[#09090b] border border-zinc-800 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:border-zinc-500 outline-none" />
           <button id="btn-qa-send" type="button"
-            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 disabled:opacity-45 text-white cursor-pointer shrink-0">
+            class="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-200 hover:bg-white disabled:opacity-40 text-zinc-950 cursor-pointer shrink-0">
             질문
           </button>
         </div>
       </section>
 
-      <!-- 3. Department Selector (Placed right below Document Q&A) -->
+      <!-- 3. Department Selector -->
       <section data-panel-id="departments"
-        class="left-panel-card bg-panel border border-white/[0.07] rounded-2xl p-4 flex flex-col gap-3 shrink-0 transition">
+        class="left-panel-card bg-panel border border-zinc-800/90 rounded-xl p-3.5 flex flex-col gap-2.5 shrink-0 transition">
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-semibold tracking-wide text-slate-200 flex items-center gap-1.5">
+          <h2 class="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
             <span
-              class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200 select-none font-mono"
+              class="panel-drag-handle cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-300 select-none font-mono"
               title="끌어서 순서 변경">⋮⋮</span>
-            부서 관리
+            부서
           </h2>
           <button id="btn-create-dept" type="button"
-            class="text-[11px] px-2.5 py-1 rounded-lg font-medium bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/30 transition cursor-pointer">
+            class="text-[11px] px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition cursor-pointer">
             + 새 부서
           </button>
         </div>
@@ -280,197 +289,192 @@
         </div>
       </section>
 
-      <!-- 4. Real-time Virtual Office & Parallel Status Board -->
+      <!-- 4. Progress Status Board -->
       <section id="section-office" data-panel-id="office"
-        class="left-panel-card bg-panel border border-white/[0.07] rounded-2xl p-4 shrink-0 transition">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        class="left-panel-card bg-panel border border-zinc-800/90 rounded-xl p-3.5 shrink-0 transition">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
           <div class="flex items-center gap-2">
-            <h2 class="text-xs font-semibold tracking-wide text-slate-200 flex items-center gap-1.5">
+            <h2 class="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
               <span
-                class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200 select-none font-mono"
+                class="panel-drag-handle cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-300 select-none font-mono"
                 title="끌어서 순서 변경">⋮⋮</span>
               진행 현황
             </h2>
             <span id="office-active-count-badge"
-              class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 text-[10px] font-mono">병렬
-              투입: 4명</span>
+              class="px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 text-[10px] font-mono">4명</span>
           </div>
           <div id="session-meta-pill"
-            class="hidden text-[10px] font-mono px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.07] text-slate-400">
-            <span id="current-session-id" class="text-slate-300">-</span>
+            class="hidden text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-500">
+            <span id="current-session-id">-</span>
           </div>
         </div>
 
-        <div id="virtual-office-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div id="virtual-office-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <!-- Staff status cards rendered dynamically -->
         </div>
 
-        <!-- AI Manager Review & Inter-Department Handoff Board -->
+        <!-- Handoff Board -->
         <div id="handoff-plan-board"
-          class="hidden mt-3.5 rounded-xl border border-indigo-400/20 bg-indigo-500/[0.05] p-3 flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs font-semibold text-indigo-200 flex items-center gap-1.5">
-              <span>🤝</span> 팀장 검수 &amp; 부서 연계
-            </h3>
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300">협업</span>
+          class="hidden mt-3 rounded-lg border border-zinc-800 bg-[#09090b] p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-zinc-200">검수 및 협업 요약</h3>
+            <span class="text-[10px] font-mono text-zinc-500">Handoff</span>
           </div>
-          <div class="flex flex-col gap-2 text-xs">
-            <div class="rounded-lg bg-obsidian/70 border border-white/[0.06] p-2.5">
-              <div class="text-[10px] font-semibold text-sky-300 mb-1">검수 요약</div>
-              <p id="handoff-manager-review" class="text-slate-300 leading-relaxed whitespace-pre-wrap">-</p>
+          <div class="flex flex-col gap-1.5 text-xs">
+            <div class="rounded bg-zinc-900/70 border border-zinc-800/80 p-2">
+              <div class="text-[10px] font-medium text-zinc-400 mb-0.5">검수 요약</div>
+              <p id="handoff-manager-review" class="text-zinc-300 leading-relaxed whitespace-pre-wrap">-</p>
             </div>
-            <div class="rounded-lg bg-obsidian/70 border border-white/[0.06] p-2.5">
-              <div class="text-[10px] font-semibold text-emerald-300 mb-1">공통 방향</div>
-              <p id="handoff-shared-context" class="text-slate-300 leading-relaxed whitespace-pre-wrap">-</p>
+            <div class="rounded bg-zinc-900/70 border border-zinc-800/80 p-2">
+              <div class="text-[10px] font-medium text-zinc-400 mb-0.5">공통 방향</div>
+              <p id="handoff-shared-context" class="text-zinc-300 leading-relaxed whitespace-pre-wrap">-</p>
             </div>
           </div>
-          <div id="handoff-routes-list" class="flex flex-col gap-1.5">
-            <!-- Rendered dynamically by app.js -->
-          </div>
+          <div id="handoff-routes-list" class="flex flex-col gap-1"></div>
         </div>
       </section>
 
-      <!-- 5. Staff Roster & Custom Settings -->
+      <!-- 5. Staff Roster -->
       <section data-panel-id="staff"
-        class="left-panel-card bg-panel border border-white/[0.07] rounded-2xl p-4 flex flex-col gap-3 shrink-0 transition">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-semibold tracking-wide text-slate-200 flex items-center gap-1.5">
+        class="left-panel-card bg-panel border border-zinc-800/90 rounded-xl p-3.5 flex flex-col gap-2.5 shrink-0 transition">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
             <span
-              class="panel-drag-handle cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-200 select-none font-mono"
+              class="panel-drag-handle cursor-grab active:cursor-grabbing text-zinc-600 hover:text-zinc-300 select-none font-mono"
               title="끌어서 순서 변경">⋮⋮</span>
-            팀원 구성
+            팀원
             <span id="staff-count-badge"
-              class="px-1.5 py-0.5 rounded-md bg-white/[0.06] text-slate-300 text-[10px] font-mono">4명</span>
+              class="px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 text-[10px] font-mono">4명</span>
           </h2>
-          <div class="flex items-center gap-1.5 flex-wrap justify-end">
+          <div class="flex items-center gap-1 flex-wrap justify-end">
             <button id="btn-edit-team-chat" type="button" title="채팅으로 현재 팀 전체 구성·역할 편집"
-              class="text-[11px] px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/30 transition cursor-pointer">
-              ✨ 팀 전체 편집
-            </button>
-            <button id="btn-reset-staff" type="button" title="기본 4명 직원으로 초기화"
-              class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition cursor-pointer">
-              초기화
+              class="text-[11px] px-2 py-0.5 rounded-md bg-zinc-200 hover:bg-white text-zinc-950 font-medium transition cursor-pointer">
+              팀 편집
             </button>
             <button id="btn-add-staff" type="button"
-              class="text-[11px] px-2.5 py-1 rounded bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-300 border border-indigo-500/30 transition cursor-pointer">
-              + 직원 추가
+              class="text-[11px] px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition cursor-pointer">
+              + 추가
+            </button>
+            <button id="btn-reset-staff" type="button" title="기본 직원으로 초기화"
+              class="text-[11px] px-1.5 py-0.5 rounded-md text-zinc-500 hover:text-zinc-300 transition cursor-pointer">
+              초기화
             </button>
           </div>
         </div>
 
-        <!-- Hidden legacy select kept for compatibility -->
         <select id="select-team-preset" class="hidden">
           <option value="">선택</option>
         </select>
 
-        <div id="staff-roster-list" class="flex flex-col gap-2">
+        <div id="staff-roster-list" class="flex flex-col gap-1.5">
           <!-- Rendered dynamically by app.js -->
         </div>
       </section>
     </aside>
 
-    <!-- Right Panel: Pure Full-Height Content Viewer (Report & Logs Only) -->
+    <!-- Right Panel: Clean Minimalist Document Viewer -->
     <div id="section-report-col"
-      class="mobile-hidden-section lg:col-span-7 xl:col-span-8 flex flex-col min-w-0 lg:h-[calc(100vh-4.8rem)]">
+      class="mobile-hidden-section lg:col-span-7 xl:col-span-8 flex flex-col min-w-0 lg:h-[calc(100vh-4.2rem)]">
       <section id="section-report"
-        class="bg-panel border border-white/[0.07] rounded-2xl flex-1 flex flex-col min-h-[420px] lg:min-h-[540px] overflow-hidden">
-        <!-- Tabs & Actions -->
+        class="bg-panel border border-zinc-800/90 rounded-xl flex-1 flex flex-col min-h-[420px] lg:min-h-[540px] overflow-hidden">
+        <!-- Minimal Monochrome Toolbar -->
         <div
-          class="border-b border-white/[0.07] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-white/[0.02] shrink-0">
+          class="border-b border-zinc-800/80 px-4 py-2 flex flex-wrap items-center justify-between gap-2 bg-[#0d0d0f] shrink-0">
           <div class="flex items-center gap-1">
             <button id="tab-btn-report" type="button"
-              class="tab-btn active px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">
-              📑 최종 보고서
+              class="tab-btn active px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer">
+              보고서
             </button>
             <button id="tab-btn-logs" type="button"
-              class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer">
-              <span>💻 실행 로그</span>
+              class="tab-btn px-3 py-1 rounded-md text-xs font-medium transition flex items-center gap-1.5 cursor-pointer">
+              <span>로그</span>
               <span id="log-count-badge"
-                class="px-1.5 rounded-full bg-white/[0.08] text-slate-300 text-[10px] font-mono">0</span>
+                class="px-1.5 rounded bg-zinc-800 text-zinc-400 text-[10px] font-mono">0</span>
             </button>
           </div>
 
-          <div id="report-actions" class="flex flex-wrap items-center gap-1.5">
+          <div id="report-actions" class="flex flex-wrap items-center gap-1">
+            <button id="btn-copy-report" type="button" disabled
+              class="px-2 py-1 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+              복사
+            </button>
             <button id="btn-slide-report" type="button" disabled
-              class="px-2.5 py-1 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed text-slate-200 border border-white/[0.08] transition cursor-pointer">
-              🎞️ 슬라이드
+              class="px-2 py-1 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+              슬라이드
             </button>
             <button id="btn-media-studio" type="button" disabled
-              title="NotebookLM · 이미지 PNG · 음성 브리핑 MP4 영상 · Google Whisk/Flow 연동"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500/20 hover:bg-indigo-500/30 disabled:opacity-35 disabled:cursor-not-allowed text-indigo-200 border border-indigo-400/30 transition cursor-pointer">
-              🎬 미디어 스튜디오
+              class="px-2 py-1 rounded-md text-xs text-zinc-300 hover:text-white hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+              스튜디오
             </button>
             <button id="btn-open-folder" type="button" disabled
-              class="px-2.5 py-1 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed text-slate-200 border border-white/[0.08] transition cursor-pointer">
-              📂 폴더
+              class="px-2 py-1 rounded-md text-xs text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+              폴더
             </button>
-            <button id="btn-copy-report" type="button" disabled
-              class="px-2.5 py-1 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed text-slate-200 border border-white/[0.08] transition cursor-pointer">
-              📋 복사
-            </button>
-            <span class="w-px h-4 bg-white/[0.1] mx-0.5"></span>
-            <button id="btn-download-pptx" type="button" disabled title="PowerPoint 프레젠테이션 (.pptx)"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-35 disabled:cursor-not-allowed text-amber-200 border border-amber-400/25 transition cursor-pointer">
-              📊 PPTX
-            </button>
-            <button id="btn-download-docx" type="button" disabled title="Word 보고서 (.docx)"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-35 disabled:cursor-not-allowed text-sky-200 border border-sky-400/25 transition cursor-pointer">
-              📝 DOCX
-            </button>
-            <button id="btn-download-xlsx" type="button" disabled title="Excel 통합 워크북 (.xlsx)"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-35 disabled:cursor-not-allowed text-emerald-200 border border-emerald-400/25 transition cursor-pointer">
-              📈 XLSX
-            </button>
-            <button id="btn-download-html" type="button" disabled title="인쇄·PDF 저장용 웹 보고서 (.html)"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed text-slate-200 border border-white/[0.08] transition cursor-pointer">
-              🌐 PDF/HTML
-            </button>
-            <button id="btn-download-report" type="button" disabled title="마크다운 원본 (.md)"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed text-slate-300 border border-white/[0.08] transition cursor-pointer">
-              ⬇️ .md
-            </button>
+
+            <span class="w-px h-3.5 bg-zinc-800 mx-1"></span>
+
+            <!-- Clean Segmented Export Group -->
+            <div class="inline-flex items-center rounded-md border border-zinc-800 bg-zinc-900/70 p-0.5 gap-0.5">
+              <button id="btn-download-pptx" type="button" disabled title="PowerPoint (.pptx)"
+                class="px-2 py-0.5 rounded text-[11px] font-mono text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+                PPTX
+              </button>
+              <button id="btn-download-docx" type="button" disabled title="Word (.docx)"
+                class="px-2 py-0.5 rounded text-[11px] font-mono text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+                DOCX
+              </button>
+              <button id="btn-download-xlsx" type="button" disabled title="Excel (.xlsx)"
+                class="px-2 py-0.5 rounded text-[11px] font-mono text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+                XLSX
+              </button>
+              <button id="btn-download-html" type="button" disabled title="웹/PDF 인쇄용 (.html)"
+                class="px-2 py-0.5 rounded text-[11px] font-mono text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+                PDF
+              </button>
+              <button id="btn-download-report" type="button" disabled title="마크다운 (.md)"
+                class="px-2 py-0.5 rounded text-[11px] font-mono text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer">
+                MD
+              </button>
+            </div>
           </div>
 
-          <div id="log-actions" class="hidden items-center gap-2">
+          <div id="log-actions" class="hidden items-center gap-1.5">
             <button id="btn-load-server-logs" type="button"
-              class="px-2.5 py-1 rounded-md text-xs bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 transition cursor-pointer">
-              📜 서버 로그 불러오기
+              class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition cursor-pointer">
+              서버 로그
             </button>
             <button id="btn-download-session-log" type="button"
-              class="px-2.5 py-1 rounded-md text-xs bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 transition cursor-pointer">
-              📥 세션 로그(.jsonl)
+              class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition cursor-pointer">
+              다운로드(.jsonl)
             </button>
             <button id="btn-clear-logs" type="button"
-              class="px-2.5 py-1 rounded-md text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
-              로그 지우기
+              class="px-2.5 py-1 rounded-md text-xs text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+              비우기
             </button>
           </div>
         </div>
 
-        <!-- Tab 1: Final Report Content (Full-Height Comfortable Reading + Artifact Canvas) -->
+        <!-- Tab 1: Final Report Content -->
         <div id="tab-panel-report" class="flex-1 p-5 sm:p-8 overflow-y-auto flex flex-col gap-5">
-          <!-- Generated Deliverable Cards (Inline Preview + Instant Download) -->
-          <div id="deliverable-artifacts-bar" class="hidden max-w-4xl w-full mx-auto flex-col gap-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-slate-300">생성된 파일 &amp; 바로 보기</span>
-              <span class="text-[11px] text-slate-500">웹에서 바로 미리보고 다운로드할 수 있습니다</span>
+          <!-- Generated Deliverable Cards -->
+          <div id="deliverable-artifacts-bar" class="hidden max-w-4xl w-full mx-auto flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-zinc-300">생성된 문서</span>
+              <span class="text-[11px] text-zinc-500">클릭하여 미리보기 또는 다운로드</span>
             </div>
-            <div id="deliverable-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              <!-- Rendered dynamically -->
-            </div>
-            <!-- Inline Artifact Preview Stage -->
+            <div id="deliverable-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
             <div id="artifact-inline-preview"
-              class="hidden rounded-2xl border border-white/[0.1] bg-obsidian/85 p-4 flex flex-col gap-3">
-              <div class="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
-                <span id="artifact-preview-title" class="text-xs font-semibold text-white">미리보기</span>
-                <div class="flex items-center gap-2">
+              class="hidden rounded-xl border border-zinc-800 bg-[#09090b] p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2">
+                <span id="artifact-preview-title" class="text-xs font-medium text-zinc-100">미리보기</span>
+                <div class="flex items-center gap-1.5">
                   <a id="artifact-preview-download" href="#" download
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-indigo-600 hover:bg-indigo-500 text-white">
+                    class="px-2.5 py-1 rounded-md text-[11px] font-medium bg-zinc-100 hover:bg-white text-zinc-950">
                     다운로드
                   </a>
                   <button type="button" id="btn-close-artifact-preview"
-                    class="px-2 py-1 rounded-lg text-[11px] bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 cursor-pointer">
-                    닫기 ✕
+                    class="px-2 py-1 rounded-md text-[11px] bg-zinc-900 hover:bg-zinc-800 text-zinc-400 cursor-pointer">
+                    닫기
                   </button>
                 </div>
               </div>
@@ -479,40 +483,36 @@
           </div>
 
           <div id="final-report-empty"
-            class="h-full min-h-[360px] flex flex-col items-center justify-center text-center text-slate-500 gap-2">
+            class="h-full min-h-[360px] flex flex-col items-center justify-center text-center text-zinc-500 gap-2">
             <div
-              class="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-slate-400 text-sm font-semibold">
+              class="w-9 h-9 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-400 text-xs font-semibold">
               CD</div>
-            <p class="text-sm font-medium text-slate-300">작성된 보고서가 없습니다</p>
-            <p class="text-xs text-slate-500 max-w-md">왼쪽 업무 지시창에서 요청을 입력하면 정리된 보고서와 발표 자료가 이곳에 표시됩니다.</p>
+            <p class="text-sm font-medium text-zinc-300">대기 중</p>
+            <p class="text-xs text-zinc-500 max-w-sm">왼쪽에서 업무를 지시하면 작성된 보고서와 문서가 이곳에 표시됩니다.</p>
           </div>
           <article id="final-report-content" class="hidden markdown-body max-w-4xl w-full mx-auto"></article>
 
-          <!-- One-Click Follow-up Polish Chips -->
+          <!-- Minimal Follow-up Polish Bar -->
           <div id="report-polish-bar"
-            class="hidden max-w-4xl w-full mx-auto pt-4 border-t border-white/[0.07] flex-col gap-2">
-            <span class="text-[11px] font-medium text-slate-400">결과물 바로 다듬기</span>
+            class="hidden max-w-4xl w-full mx-auto pt-4 border-t border-zinc-800/80 flex-col gap-2">
+            <span class="text-[11px] text-zinc-500">후속 다듬기</span>
             <div class="flex flex-wrap gap-1.5">
               <button type="button" data-polish-prompt="방금 작성된 보고서를 핵심만 남기고 절반 분량으로 더 간결하게 요약해 줘."
-                class="px-3 py-1.5 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] cursor-pointer">간결하게
-                요약</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">간결하게 요약</button>
               <button type="button" data-polish-prompt="보고서 핵심 내용을 한눈에 비교하기 좋은 표(Table) 중심으로 다시 정리해 줘."
-                class="px-3 py-1.5 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] cursor-pointer">표
-                중심으로 정리</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">표 중심 정리</button>
               <button type="button" data-polish-prompt="이 보고서로 3분 발표할 수 있도록 슬라이드별 자연스러운 발표 대본을 작성해 줘."
-                class="px-3 py-1.5 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] cursor-pointer">발표
-                대본 만들기</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">발표 대본</button>
               <button type="button" data-polish-prompt="전문 용어를 빼고 누구나 1분 만에 이해할 수 있게 아주 쉽게 풀어서 다시 설명해 줘."
-                class="px-3 py-1.5 rounded-lg text-xs bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] cursor-pointer">쉽게
-                풀어서 설명</button>
+                class="px-2.5 py-1 rounded-md text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 cursor-pointer">쉽게 풀어쓰기</button>
             </div>
           </div>
         </div>
 
         <!-- Tab 2: Live CLI Logs -->
-        <div id="tab-panel-logs" class="hidden flex-1 bg-slate-950 p-4 overflow-y-auto font-mono text-xs">
+        <div id="tab-panel-logs" class="hidden flex-1 bg-[#09090b] p-4 overflow-y-auto font-mono text-xs">
           <div id="cli-log-stream" class="flex flex-col gap-1.5">
-            <div class="text-slate-500">[system] 실시간 CLI 로그 스트림 대기 중...</div>
+            <div class="text-zinc-600">[system] 로그 대기 중...</div>
           </div>
         </div>
       </section>
@@ -1404,8 +1404,8 @@
   <!-- Toast Notification -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
-  <script src="./firebase_gate.js?v=20261129_6"></script>
-  <script src="./app.js?v=20261129_6"></script>
+  <script src="./firebase_gate.js?v=20261129_7"></script>
+  <script src="./app.js?v=20261129_7"></script>
 </body>
 
 </html>

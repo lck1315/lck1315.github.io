@@ -1,16 +1,23 @@
-/* Custom dark control-tower styling, animations, and markdown typography */
+/* Minimalist Monochrome (Black & Neutral Gray) Workspace Styling */
 
 html {
   font-size: 16px;
+  color-scheme: dark;
 }
 
-/* Comfortable readable font sizes without distorting rem-based button/icon geometry */
 body {
-  font-size: 15px;
+  font-size: 14.5px;
+  background-color: #09090b;
+  color: #f4f4f5;
 }
 
 button {
   white-space: nowrap;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #e4e4e7;
 }
 
 .text-\[10px\] {
@@ -24,18 +31,18 @@ button {
 }
 
 .text-xs {
-  font-size: 13.5px !important;
+  font-size: 13px !important;
   line-height: 1.45 !important;
 }
 
 .text-sm {
-  font-size: 15px !important;
+  font-size: 14.5px !important;
   line-height: 1.5 !important;
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -43,43 +50,43 @@ button {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(161, 161, 170, 0.2);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.42);
+  background: rgba(161, 161, 170, 0.38);
 }
 
 /* Tab button states */
 .tab-btn {
-  color: #94a3b8;
+  color: #71717a;
   background: transparent;
   border: 1px solid transparent;
 }
 
 .tab-btn:hover {
-  color: #f1f5f9;
-  background: rgba(255, 255, 255, 0.05);
+  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .tab-btn.active {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.12);
+  color: #fafafa;
+  background: #27272a;
+  border-color: #3f3f46;
 }
 
 /* Mobile section switcher */
 .mobile-tab-btn {
-  color: #94a3b8;
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(51, 65, 85, 0.5);
+  color: #a1a1aa;
+  background: #141417;
+  border: 1px solid #27272a;
 }
 
 .mobile-tab-btn.active {
-  color: #ffffff;
-  background: rgba(99, 102, 241, 0.28);
-  border-color: rgba(129, 140, 248, 0.65);
+  color: #09090b;
+  background: #f4f4f5;
+  border-color: #f4f4f5;
 }
 
 @media (max-width: 1023px) {
@@ -87,7 +94,6 @@ button {
     display: none !important;
   }
 
-  /* Prevent iOS Safari auto-zoom on form focus */
   input,
   textarea,
   select {
@@ -95,15 +101,13 @@ button {
   }
 }
 
-/* Staff status card animations */
+/* Subtle monochrome pulse & progress bar */
 @keyframes pulse-thinking {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.25);
-    border-color: rgba(56, 189, 248, 0.55);
+    border-color: rgba(161, 161, 170, 0.35);
   }
   50% {
-    box-shadow: 0 0 18px 2px rgba(56, 189, 248, 0.22);
-    border-color: rgba(56, 189, 248, 0.9);
+    border-color: rgba(244, 244, 245, 0.75);
   }
 }
 
@@ -123,7 +127,7 @@ button {
 .working-progress-bar {
   position: relative;
   overflow: hidden;
-  background: rgba(30, 41, 59, 0.9);
+  background: #27272a;
 }
 
 .working-progress-bar::after {
@@ -133,15 +137,15 @@ button {
   left: 0;
   height: 100%;
   width: 45%;
-  background: linear-gradient(90deg, #f59e0b, #10b981);
+  background: linear-gradient(90deg, #52525b, #f4f4f5, #52525b);
   border-radius: 9999px;
   animation: working-bar-slide 1.4s ease-in-out infinite;
 }
 
-/* Markdown rendered content */
+/* Clean Editorial Monochrome Markdown */
 .markdown-body {
-  color: #e2e8f0;
-  font-size: 0.96rem;
+  color: #d4d4d8;
+  font-size: 0.95rem;
   line-height: 1.75;
 }
 
@@ -149,27 +153,28 @@ button {
 .markdown-body h2,
 .markdown-body h3,
 .markdown-body h4 {
-  color: #f8fafc;
-  font-weight: 700;
-  margin-top: 1.35em;
+  color: #fafafa;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-top: 1.4em;
   margin-bottom: 0.55em;
   line-height: 1.35;
 }
 
 .markdown-body h1 {
-  font-size: 1.45rem;
-  border-bottom: 1px solid rgba(51, 65, 85, 0.8);
-  padding-bottom: 0.35rem;
+  font-size: 1.4rem;
+  border-bottom: 1px solid #27272a;
+  padding-bottom: 0.4rem;
 }
 
 .markdown-body h2 {
-  font-size: 1.22rem;
-  color: #93c5fd;
+  font-size: 1.18rem;
+  color: #f4f4f5;
 }
 
 .markdown-body h3 {
-  font-size: 1.06rem;
-  color: #c4b5fd;
+  font-size: 1.04rem;
+  color: #e4e4e7;
 }
 
 .markdown-body p {
@@ -195,36 +200,36 @@ button {
 }
 
 .markdown-body blockquote {
-  border-left: 3px solid #6366f1;
-  background: rgba(30, 41, 59, 0.45);
+  border-left: 2px solid #71717a;
+  background: #141417;
   padding: 0.6rem 0.9rem;
-  border-radius: 0 0.5rem 0.5rem 0;
-  color: #cbd5e1;
+  border-radius: 0 0.4rem 0.4rem 0;
+  color: #a1a1aa;
   margin-bottom: 1em;
 }
 
 .markdown-body code {
   font-family: "SF Mono", "JetBrains Mono", Menlo, monospace;
   font-size: 0.82em;
-  background: rgba(30, 41, 59, 0.9);
-  color: #7dd3fc;
+  background: #27272a;
+  color: #f4f4f5;
   padding: 0.15rem 0.35rem;
-  border-radius: 0.3rem;
+  border-radius: 0.25rem;
 }
 
 .markdown-body pre {
   position: relative;
-  background: #050811;
-  border: 1px solid rgba(51, 65, 85, 0.8);
-  border-radius: 0.65rem;
-  padding: 2.1rem 1rem 0.95rem 1rem;
+  background: #09090b;
+  border: 1px solid #27272a;
+  border-radius: 0.5rem;
+  padding: 2rem 1rem 0.95rem 1rem;
   overflow-x: auto;
   margin-bottom: 1rem;
 }
 
 .markdown-body pre code {
   background: transparent;
-  color: #e2e8f0;
+  color: #e4e4e7;
   padding: 0;
   font-size: 0.82rem;
   line-height: 1.55;
@@ -236,17 +241,17 @@ button {
   right: 0.55rem;
   font-size: 0.7rem;
   padding: 0.2rem 0.55rem;
-  border-radius: 0.375rem;
-  background: rgba(30, 41, 59, 0.9);
-  color: #cbd5e1;
-  border: 1px solid rgba(71, 85, 105, 0.7);
+  border-radius: 0.35rem;
+  background: #18181b;
+  color: #a1a1aa;
+  border: 1px solid #27272a;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .code-copy-btn:hover {
-  background: rgba(79, 70, 229, 0.45);
-  color: #ffffff;
+  background: #27272a;
+  color: #fafafa;
 }
 
 .markdown-body table {
@@ -258,17 +263,18 @@ button {
 
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid rgba(51, 65, 85, 0.85);
+  border: 1px solid #27272a;
   padding: 0.5rem 0.7rem;
   text-align: left;
 }
 
 .markdown-body th {
-  background: rgba(30, 41, 59, 0.75);
-  color: #f8fafc;
+  background: #18181b;
+  color: #fafafa;
+  font-weight: 600;
 }
 
 .markdown-body hr {
-  border-color: rgba(51, 65, 85, 0.8);
+  border-color: #27272a;
   margin: 1.25rem 0;
 }

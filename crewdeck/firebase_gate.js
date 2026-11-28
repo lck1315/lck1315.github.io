@@ -20,39 +20,39 @@ window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH = true;
   const gate = document.createElement("div");
   gate.id = "firebase-auth-gate";
   gate.style.cssText =
-    "position:fixed;inset:0;z-index:9999;background:rgba(9,11,16,0.97);backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:center;padding:20px;";
+    "position:fixed;inset:0;z-index:9999;background:rgba(9,9,11,0.98);backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:center;padding:20px;";
   gate.innerHTML = `
-    <div style="max-width:400px;width:100%;background:#11141c;border:1px solid rgba(255,255,255,0.09);border-radius:18px;padding:30px;color:#f8fafc;box-shadow:0 24px 64px rgba(0,0,0,0.65);">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-        <div style="width:36px;height:36px;border-radius:10px;background:#4f46e5;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;letter-spacing:-0.02em;">CD</div>
+    <div style="max-width:380px;width:100%;background:#111113;border:1px solid #27272a;border-radius:14px;padding:28px;color:#f4f4f5;box-shadow:0 24px 64px rgba(0,0,0,0.75);">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+        <div style="width:32px;height:32px;border-radius:8px;background:#f4f4f5;color:#09090b;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;letter-spacing:-0.02em;">CD</div>
         <div>
-          <div style="font-size:16px;font-weight:600;letter-spacing:-0.01em;">CrewDeck</div>
-          <div style="font-size:12px;color:#94a3b8;">팀 워크스페이스 로그인</div>
+          <div style="font-size:15px;font-weight:600;letter-spacing:-0.01em;">CrewDeck</div>
+          <div style="font-size:12px;color:#71717a;">워크스페이스 접속</div>
         </div>
       </div>
 
-      <div id="fb-login-step" style="display:flex;flex-direction:column;gap:12px;">
+      <div id="fb-login-step" style="display:flex;flex-direction:column;gap:10px;">
         <button id="fb-btn-google-login" type="button"
-          style="width:100%;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:#f8fafc;color:#0f172a;font-size:13.5px;font-weight:600;cursor:pointer;">
-          Google 계정으로 계속하기
+          style="width:100%;padding:10px 14px;border-radius:8px;border:1px solid #e4e4e7;background:#f4f4f5;color:#09090b;font-size:13px;font-weight:600;cursor:pointer;">
+          계정으로 계속하기
         </button>
-        <div id="fb-auth-error" style="display:none;font-size:12px;color:#fda4af;background:rgba(244,63,94,0.12);padding:10px;border-radius:10px;"></div>
+        <div id="fb-auth-error" style="display:none;font-size:12px;color:#d4d4d8;background:#18181b;border:1px solid #3f3f46;padding:10px;border-radius:8px;"></div>
       </div>
 
-      <div id="fb-backend-step" style="display:none;flex-direction:column;gap:12px;">
-        <div id="fb-user-pill" style="font-size:12px;color:#cbd5e1;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);padding:8px 12px;border-radius:10px;"></div>
+      <div id="fb-backend-step" style="display:none;flex-direction:column;gap:10px;">
+        <div id="fb-user-pill" style="font-size:12px;color:#a1a1aa;background:#18181b;border:1px solid #27272a;padding:8px 12px;border-radius:8px;"></div>
         <div>
-          <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">연결 주소</label>
+          <label style="display:block;font-size:11px;color:#71717a;margin-bottom:5px;">연결 주소</label>
           <input id="fb-backend-input" type="url" placeholder="https://..."
-            style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:#090b10;color:#fff;font-size:13px;outline:none;" />
+            style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:8px;border:1px solid #27272a;background:#09090b;color:#f4f4f5;font-size:13px;outline:none;" />
         </div>
         <button id="fb-btn-connect" type="button"
-          style="width:100%;padding:11px;border-radius:10px;border:none;background:#4f46e5;color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;">
-          워크스페이스 열기
+          style="width:100%;padding:10px;border-radius:8px;border:none;background:#f4f4f5;color:#09090b;font-size:13px;font-weight:600;cursor:pointer;">
+          열기
         </button>
         <button id="fb-btn-logout" type="button"
-          style="width:100%;padding:8px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:#94a3b8;font-size:12px;cursor:pointer;">
-          다른 계정으로 전환
+          style="width:100%;padding:8px;border-radius:8px;border:1px solid #27272a;background:transparent;color:#71717a;font-size:12px;cursor:pointer;">
+          계정 전환
         </button>
       </div>
     </div>

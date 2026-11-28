@@ -657,36 +657,28 @@ function renderStaffRoster() {
   state.staff.forEach((member) => {
     const mInfo = getEffectiveModelInfo(member);
     const card = document.createElement('div');
-    card.className = `rounded-xl border p-3 transition ${member.enabled
-      ? 'bg-card/80 border-white/[0.07] hover:border-white/[0.14]'
-      : 'bg-obsidian/40 border-white/[0.04] opacity-55'
+    card.className = `rounded-lg border px-3 py-2.5 transition ${member.enabled
+      ? 'bg-[#141417] border-zinc-800/90 hover:border-zinc-700'
+      : 'bg-[#0c0c0e] border-zinc-900 opacity-50'
       }`;
 
     card.innerHTML = `
-      <div class="flex items-start justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="text-lg shrink-0">${escapeHtml(member.avatar || '🤖')}</span>
+          <span class="text-base shrink-0 opacity-85">${escapeHtml(member.avatar || '•')}</span>
           <div class="min-w-0">
-            <div class="text-xs font-semibold text-white truncate">${escapeHtml(member.name)}</div>
-            <div class="text-[10px] text-slate-400 truncate font-mono">${escapeHtml(member.role)}</div>
-            <div class="flex items-center gap-1.5 mt-1">
-              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono ${mInfo.engine === 'ollama'
-        ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-        : mInfo.isCustom
-          ? 'bg-indigo-500/15 text-indigo-200 border border-indigo-400/25'
-          : 'bg-white/[0.04] text-slate-400 border border-white/[0.06]'
-      }">${mInfo.icon} ${escapeHtml(mInfo.model)}</span>
-            </div>
+            <div class="text-xs font-medium text-zinc-100 truncate">${escapeHtml(member.name)}</div>
+            <div class="text-[10px] text-zinc-500 truncate font-mono">${escapeHtml(mInfo.model)}</div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" data-edit-id="${escapeHtml(member.id)}"
-            class="text-[11px] px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 border border-white/[0.08] cursor-pointer">
+            class="text-[11px] px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 cursor-pointer">
             편집
           </button>
           <label class="relative inline-flex items-center cursor-pointer" title="활성화 토글">
             <input type="checkbox" data-toggle-id="${escapeHtml(member.id)}" class="sr-only peer" ${member.enabled ? 'checked' : ''}>
-            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-indigo-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            <div class="w-8 h-4 bg-zinc-800 rounded-full peer peer-checked:bg-zinc-200 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-400 peer-checked:after:bg-zinc-950 after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-4"></div>
           </label>
         </div>
       </div>
@@ -1069,17 +1061,17 @@ function getStatusBadgeHtml(st) {
   const status = st.status || 'idle';
   switch (status) {
     case 'thinking':
-      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/20 text-sky-300 border border-sky-500/40">업무 분석 중</span>`;
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-zinc-200 border border-zinc-700">분석 중</span>`;
     case 'working': {
       const elapsed = st.started_at ? Math.max(0, Math.floor(Date.now() / 1000 - st.started_at)) : 0;
-      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono" data-timer-started="${st.started_at || ''}">작업 중 ${elapsed}s</span>`;
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-200 text-zinc-950 font-semibold" data-timer-started="${st.started_at || ''}">${elapsed}s</span>`;
     }
     case 'done':
-      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">보고 완료 ✓ (${st.duration_sec ?? 0}s)</span>`;
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-800 text-zinc-300 border border-zinc-700">완료</span>`;
     case 'error':
-      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-500/20 text-rose-300 border border-rose-500/40">오류 발생</span>`;
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-zinc-900 text-zinc-400 border border-zinc-700">오류</span>`;
     default:
-      return `<span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">대기 중</span>`;
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono text-zinc-600">대기</span>`;
   }
 }
 
@@ -1089,8 +1081,8 @@ function renderVirtualOffice() {
 
   if (visibleStaff.length === 0) {
     el.virtualOfficeGrid.innerHTML = `
-      <div class="col-span-full py-8 text-center text-xs text-slate-500">
-        활성화된 직원이 없습니다. 좌측 명단에서 직원을 활성화하거나 추가해 주세요.
+      <div class="col-span-full py-6 text-center text-xs text-zinc-600">
+        활성화된 팀원이 없습니다.
       </div>`;
     return;
   }
@@ -1098,65 +1090,44 @@ function renderVirtualOffice() {
   visibleStaff.forEach((member) => {
     const st = state.officeStatus[member.id] || { status: 'idle' };
     const status = st.status || 'idle';
-    const mInfo = getEffectiveModelInfo(member, st);
 
-    let cardBorder = 'border-white/[0.07] bg-card/70';
-    if (status === 'thinking') cardBorder = 'border-sky-400/50 bg-card card-thinking';
-    else if (status === 'working') cardBorder = 'border-amber-400/50 bg-card';
-    else if (status === 'done') cardBorder = 'border-emerald-400/35 bg-card/90 hover:border-emerald-400/60';
-    else if (status === 'error') cardBorder = 'border-rose-400/45 bg-rose-950/20';
+    let cardBorder = 'border-zinc-800/80 bg-[#141417]';
+    if (status === 'thinking') cardBorder = 'border-zinc-600 bg-[#18181b] card-thinking';
+    else if (status === 'working') cardBorder = 'border-zinc-400 bg-[#18181b]';
+    else if (status === 'done') cardBorder = 'border-zinc-700 bg-[#141417] hover:border-zinc-500';
+    else if (status === 'error') cardBorder = 'border-zinc-700 bg-[#141417] opacity-75';
 
     const canInspect = Boolean(st.output || st.partial_output || st.error || st.assigned_task || status !== 'idle');
     const card = document.createElement('div');
-    card.className = `rounded-xl border p-3.5 transition flex flex-col justify-between gap-2.5 ${cardBorder} ${canInspect ? 'cursor-pointer hover:-translate-y-0.5' : ''
-      }`;
+    card.className = `rounded-lg border p-3 transition flex flex-col justify-between gap-2 ${cardBorder} ${canInspect ? 'cursor-pointer' : ''}`;
 
     const taskPreview = st.assigned_task
       ? escapeHtml(st.assigned_task)
-      : escapeHtml(st.message || '업무 대기 중');
+      : escapeHtml(st.message || '대기 중');
 
     const liveSnippet = st.partial_output
-      ? escapeHtml(st.partial_output.replace(/\s+/g, ' ').slice(-120))
+      ? escapeHtml(st.partial_output.replace(/\s+/g, ' ').slice(-90))
       : '';
 
-    const modelBadgeClass =
-      mInfo.engine === 'ollama'
-        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-        : status === 'working'
-          ? 'bg-amber-500/15 text-amber-200 border-amber-400/30'
-          : mInfo.isCustom
-            ? 'bg-indigo-500/15 text-indigo-200 border-indigo-400/25'
-            : 'bg-white/[0.04] text-slate-400 border-white/[0.07]';
-
     card.innerHTML = `
-      <div class="flex items-start justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-lg shrink-0">${escapeHtml(member.avatar || '🤖')}</span>
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-white truncate">${escapeHtml(member.name)}</div>
-            <div class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(member.role)}</div>
-          </div>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-sm shrink-0 opacity-85">${escapeHtml(member.avatar || '•')}</span>
+          <span class="text-xs font-medium text-zinc-100 truncate">${escapeHtml(member.name)}</span>
         </div>
         ${getStatusBadgeHtml(st)}
       </div>
 
-      <div class="flex items-center gap-1.5">
-        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono border truncate max-w-full ${modelBadgeClass}" title="분석 엔진: ${escapeHtml(mInfo.engine)} / 모델: ${escapeHtml(mInfo.model)}">
-          <span>${mInfo.icon}</span>
-          <span class="truncate">${escapeHtml(mInfo.model)}</span>
-        </span>
-      </div>
-
-      <p class="text-xs text-slate-300/90 line-clamp-2 leading-relaxed min-h-[2.2rem]">${taskPreview}</p>
+      <p class="text-[11px] text-zinc-400 line-clamp-2 leading-relaxed min-h-[1.9rem]">${taskPreview}</p>
 
       ${status === 'working'
-        ? `<div class="flex flex-col gap-1.5">
-               <div data-live-preview="${escapeHtml(member.id)}" class="text-[11px] font-mono text-amber-200/90 bg-obsidian/70 rounded-md px-2 py-1 truncate min-h-[1.5rem]">${liveSnippet || '분석 및 작성 중...'}</div>
-               <div class="working-progress-bar h-1 rounded-full w-full"></div>
+        ? `<div class="flex flex-col gap-1">
+               <div data-live-preview="${escapeHtml(member.id)}" class="text-[10px] font-mono text-zinc-300 bg-[#09090b] rounded px-2 py-1 truncate">${liveSnippet || '작성 중...'}</div>
+               <div class="working-progress-bar h-0.5 rounded-full w-full"></div>
              </div>`
         : canInspect
-          ? '<div class="text-[11px] font-medium text-slate-400 hover:text-indigo-300 flex items-center justify-between pt-1.5 border-t border-white/[0.06]"><span>상세 보기</span><span>→</span></div>'
-          : '<div class="h-1 rounded-full bg-white/[0.05] w-full"></div>'
+          ? '<div class="text-[10px] text-zinc-500 hover:text-zinc-200 flex items-center justify-between pt-1 border-t border-zinc-800/80"><span>결과 보기</span><span>→</span></div>'
+          : ''
       }
     `;
 
@@ -2642,17 +2613,17 @@ function renderDepartmentList() {
   el.departmentList.innerHTML = '';
   departmentsList.forEach((dept) => {
     const chip = document.createElement('div');
-    chip.className = `inline-flex items-center gap-1.5 rounded-lg border text-[11px] transition ${dept.is_custom
-      ? 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/25'
-      : 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.09]'
+    chip.className = `inline-flex items-center gap-1 rounded-md border text-[11px] transition ${dept.is_custom
+      ? 'bg-zinc-800/80 border-zinc-700 text-zinc-100 hover:bg-zinc-800'
+      : 'bg-[#141417] border-zinc-800 text-zinc-300 hover:bg-zinc-900 hover:text-zinc-100'
       }`;
 
     const labelBtn = document.createElement('button');
     labelBtn.type = 'button';
-    labelBtn.className = 'px-2.5 py-1 flex items-center gap-1 cursor-pointer';
+    labelBtn.className = 'px-2 py-1 flex items-center gap-1 cursor-pointer';
     labelBtn.title = dept.description || dept.name;
-    const cleanName = dept.is_custom ? `${dept.icon || '🏛️'} ${dept.name}` : dept.name;
-    labelBtn.innerHTML = `<span>${escapeHtml(cleanName)}</span><span class="text-[10px] font-mono opacity-70">(${dept.staff_count})</span>`;
+    const cleanName = String(dept.name || '').replace(/^[^\w가-힣]+/, '').trim() || dept.name;
+    labelBtn.innerHTML = `<span>${escapeHtml(cleanName)}</span><span class="text-[10px] font-mono text-zinc-500">${dept.staff_count}</span>`;
     labelBtn.addEventListener('click', async () => {
       try {
         const res = await fetch(`/api/departments/${encodeURIComponent(dept.id)}/activate`, { method: 'POST' });
@@ -3560,8 +3531,8 @@ function setupLeftPanelDragAndDrop() {
 
   const dropIndicator = document.createElement('div');
   dropIndicator.id = 'left-panel-drop-indicator';
-  dropIndicator.className = 'relative my-1 h-1 w-full rounded-full bg-gradient-to-r from-indigo-400 via-sky-400 to-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.9)] pointer-events-none transition-all duration-75 flex items-center justify-center';
-  dropIndicator.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-indigo-500 text-[10px] font-semibold text-white shadow-md whitespace-nowrap">여기에 배치</span>';
+  dropIndicator.className = 'relative my-1 h-0.5 w-full rounded-full bg-zinc-200 pointer-events-none transition-all duration-75 flex items-center justify-center';
+  dropIndicator.innerHTML = '<span class="px-2 py-0.5 rounded bg-zinc-100 text-[10px] font-semibold text-zinc-950 shadow whitespace-nowrap">여기에 배치</span>';
 
   const clearDropIndicator = () => {
     if (dropIndicator.parentNode) dropIndicator.parentNode.removeChild(dropIndicator);
