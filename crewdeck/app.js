@@ -18,6 +18,7 @@ function resolveInitialApiBase() {
 
 const state = {
   apiBase: resolveInitialApiBase(),
+  accessToken: localStorage.getItem('crewdeck_access_token') || '',
   staff: [],
   ollamaModels: [],
   officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, error }
@@ -35,8 +36,52 @@ function apiUrl(path) {
   return `${state.apiBase}${path}`;
 }
 
-function apiFetch(path, options) {
-  return fetch(apiUrl(path), options);
+function apiUrlWithToken(path) {
+  const base = apiUrl(path);
+  if (!state.accessToken) return base;
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}token=${encodeURIComponent(state.accessToken)}`;
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (state.accessToken) {
+    headers.set('X-CrewDeck-Token', state.accessToken);
+  }
+  const res = await fetch(apiUrl(path), { ...options, headers });
+  if (res.status === 401) {
+    const entered = window.prompt('🔒 원격 서버 접속 비밀번호(토큰)를 입력하세요:');
+    if (entered !== null && entered.trim()) {
+      state.accessToken = entered.trim();
+      localStorage.setItem('crewdeck_access_token', state.accessToken);
+      headers.set('X-CrewDeck-Token', state.accessToken);
+      if (state.ws) state.ws.close();
+      connectWebSocket();
+      return fetch(apiUrl(path), { ...options, headers });
+    }
+  }
+  return res;
+}
+
+async function autoDiscoverEndpointIfRemote() {
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    return;
+  }
+  // Always check ./endpoint.json on GitHub Pages so newly started tunnel URLs auto-register
+  try {
+    const res = await fetch(`./endpoint.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.apiBase && typeof data.apiBase === 'string') {
+      const clean = data.apiBase.trim().replace(/\/+$/, '');
+      if (clean && clean !== state.apiBase) {
+        state.apiBase = clean;
+        localStorage.setItem('crewdeck_api_base', clean);
+      }
+    }
+  } catch {
+    // ignore
+  }
 }
 
 // DOM References
@@ -55,6 +100,8 @@ const el = {
   btnCancelEngine: document.getElementById('btn-cancel-engine'),
   cfgEngine: document.getElementById('cfg-engine'),
   cfgApiBase: document.getElementById('cfg-api-base'),
+  cfgAccessToken: document.getElementById('cfg-access-token'),
+  cfgTokenStatus: document.getElementById('cfg-token-status'),
   cfgGeminiFields: document.getElementById('cfg-gemini-fields'),
   remoteConnectBanner: document.getElementById('remote-connect-banner'),
   btnBannerConnect: document.getElementById('btn-banner-connect'),
@@ -293,6 +340,9 @@ function connectWebSocket() {
   } else {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     wsUrl = `${protocol}//${window.location.host}/ws`;
+  }
+  if (state.accessToken) {
+    wsUrl += `?token=${encodeURIComponent(state.accessToken)}`;
   }
   const ws = new WebSocket(wsUrl);
   state.ws = ws;
@@ -1002,9 +1052,13 @@ function syncEngineFieldsVisibility() {
 
 async function openEngineSettings() {
   el.cfgApiBase.value = state.apiBase || '';
+  el.cfgAccessToken.value = state.accessToken || '';
   try {
     const res = await apiFetch('/api/config');
     const cfg = await res.json();
+    el.cfgTokenStatus.textContent = cfg.has_access_token
+      ? '현재 서버에 접속 비밀번호가 설정되어 있습니다.'
+      : '현재 비밀번호 미설정 (원격 접속 시 설정 권장)';
     el.cfgEngine.value = cfg.engine || 'gemini';
     const gm = cfg.gemini_model || '';
     const presetValues = ['', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
@@ -1074,6 +1128,12 @@ el.formEngineSettings.addEventListener('submit', async (e) => {
   if (newKey) payload.gemini_api_key = newKey;
 
   const newApiBase = el.cfgApiBase.value.trim().replace(/\/+$/, '');
+  const newToken = el.cfgAccessToken.value.trim();
+  if (newToken) {
+    state.accessToken = newToken;
+    localStorage.setItem('crewdeck_access_token', newToken);
+    payload.access_token = newToken;
+  }
   if (newApiBase !== state.apiBase) {
     state.apiBase = newApiBase;
     if (newApiBase) localStorage.setItem('crewdeck_api_base', newApiBase);
@@ -1199,7 +1259,7 @@ el.tabBtnLogs.addEventListener('click', () => switchTab('logs'));
 el.btnCopyReport.addEventListener('click', () => copyToClipboard(state.finalReportMarkdown, '최종 보고서가 복사되었습니다.'));
 el.btnDownloadReport.addEventListener('click', () => {
   if (state.currentSessionId) {
-    window.location.href = apiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/download`);
+    window.location.href = apiUrlWithToken(`/api/history/${encodeURIComponent(state.currentSessionId)}/download`);
   } else if (state.finalReportMarkdown) {
     const blob = new Blob([state.finalReportMarkdown], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1245,7 +1305,7 @@ el.btnDownloadSessionLog.addEventListener('click', () => {
     showToast('먼저 프로젝트를 실행하거나 히스토리에서 세션을 선택해 주세요.', 'info');
     return;
   }
-  window.location.href = apiUrl(`/api/logs/sessions/${encodeURIComponent(state.currentSessionId)}/download`);
+  window.location.href = apiUrlWithToken(`/api/logs/sessions/${encodeURIComponent(state.currentSessionId)}/download`);
 });
 
 el.btnOpenHistory.addEventListener('click', openHistoryDrawer);
@@ -1300,6 +1360,7 @@ document.querySelectorAll('[data-mobile-tab]').forEach((btn) => {
 switchMobileSection('command');
 
 (async function init() {
+  await autoDiscoverEndpointIfRemote();
   await Promise.all([checkHealth(), loadStaff(), loadHistoryList()]);
   await restoreCurrentSnapshotIfRunning();
   connectWebSocket();

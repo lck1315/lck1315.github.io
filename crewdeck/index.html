@@ -513,7 +513,14 @@
           <label class="block text-xs font-semibold text-slate-300 mb-1.5">🌐 백엔드 서버 주소 (원격/모바일 접속용)</label>
           <input id="cfg-api-base" type="url" placeholder="로컬 실행 시 비워두세요 (예: https://xxxx.trycloudflare.com)"
             class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-base sm:text-sm text-white font-mono focus:border-indigo-500 outline-none" />
-          <p class="text-[11px] text-slate-500 mt-1">GitHub Pages(lck1315.github.io/crewdeck)에서 접속 시 Mac 터널 주소를 입력하세요.</p>
+          <p class="text-[11px] text-slate-500 mt-1">Mac에서 <code>./start_tunnel.command</code> 실행 시 자동으로 등록됩니다.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">🔒 원격 접속 비밀번호 (보안 토큰)</label>
+          <input id="cfg-access-token" type="password" placeholder="외부 접속 시 비밀번호 보호 (비워두면 변경 안 함)"
+            class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-base sm:text-sm text-white font-mono focus:border-indigo-500 outline-none" />
+          <p id="cfg-token-status" class="text-[11px] text-slate-500 mt-1">외부 인터넷 공개 시 타인의 접근을 막기 위해 설정하세요.</p>
         </div>
 
         <div>
