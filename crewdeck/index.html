@@ -75,6 +75,15 @@
       </button>
 
       <button
+        id="btn-remote-connect"
+        type="button"
+        title="원클릭 모바일/외부 인터넷 연결 및 QR 코드 생성"
+        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 transition cursor-pointer"
+      >
+        📱 원격 연결
+      </button>
+
+      <button
         id="btn-engine-settings"
         type="button"
         title="AI 실행 엔진 / 원격 Mac 서버 연결 설정"
@@ -570,6 +579,46 @@
         <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer">설정 저장</button>
       </div>
     </form>
+  </div>
+
+  <!-- Modal: One-Click Mobile & Remote Connect -->
+  <div id="modal-remote-connect" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-panel border border-slate-700/80 rounded-2xl max-w-md w-full flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
+        <h3 class="text-sm font-bold text-white">📱 원클릭 모바일 &amp; 인터넷 연결</h3>
+        <button type="button" id="btn-close-remote-modal" class="text-xs text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+      <div class="p-5 flex flex-col gap-4 items-center text-center">
+        <p class="text-xs text-slate-300 leading-relaxed">
+          버튼 한 번으로 무료 HTTPS 보안 터널을 열고, 접속 비밀번호 생성 및 <code class="text-indigo-300">lck1315.github.io/crewdeck/</code> 자동 등록까지 한 번에 처리합니다.
+        </p>
+
+        <button id="btn-tunnel-start" type="button"
+          class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-semibold text-sm shadow-lg cursor-pointer">
+          🚀 원클릭 원격 서버 켜기
+        </button>
+
+        <div id="remote-active-box" class="hidden w-full flex-col items-center gap-3 pt-2 border-t border-slate-800">
+          <div class="p-2.5 bg-white rounded-xl">
+            <img id="remote-qr-img" src="" alt="모바일 접속 QR 코드" class="w-40 h-40" />
+          </div>
+          <p class="text-[11px] text-emerald-300 font-medium">📷 핸드폰 카메라로 QR 코드를 찍으면 비밀번호 없이 바로 연결됩니다!</p>
+          <div class="w-full text-left bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col gap-1.5 text-[11px]">
+            <div class="text-slate-400">자동 등록 주소: <span class="text-indigo-300 font-mono">https://lck1315.github.io/crewdeck/</span></div>
+            <div class="text-slate-400 truncate">터널 주소: <span id="remote-tunnel-url" class="text-slate-200 font-mono">-</span></div>
+            <div class="text-slate-400">보안 PIN: <span id="remote-access-pin" class="text-amber-300 font-mono font-bold">-</span></div>
+          </div>
+          <div class="w-full flex items-center gap-2">
+            <button id="btn-copy-mobile-url" type="button" class="flex-1 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 cursor-pointer">
+              🔗 원클릭 링크 복사
+            </button>
+            <button id="btn-tunnel-stop" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold bg-rose-600/25 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 cursor-pointer">
+              연결 끄기
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Toast Notification -->

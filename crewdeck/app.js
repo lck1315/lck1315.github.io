@@ -2,6 +2,10 @@
 
 function resolveInitialApiBase() {
   const params = new URLSearchParams(window.location.search);
+  const queryToken = params.get('token');
+  if (queryToken) {
+    localStorage.setItem('crewdeck_access_token', queryToken.trim());
+  }
   const queryApi = params.get('api');
   if (queryApi) {
     const clean = queryApi.trim().replace(/\/+$/, '');
@@ -93,6 +97,16 @@ const el = {
   cliDot: document.getElementById('cli-status-dot'),
   cliText: document.getElementById('cli-status-text'),
   btnCliLogin: document.getElementById('btn-cli-login'),
+  btnRemoteConnect: document.getElementById('btn-remote-connect'),
+  modalRemoteConnect: document.getElementById('modal-remote-connect'),
+  btnCloseRemoteModal: document.getElementById('btn-close-remote-modal'),
+  btnTunnelStart: document.getElementById('btn-tunnel-start'),
+  btnTunnelStop: document.getElementById('btn-tunnel-stop'),
+  remoteActiveBox: document.getElementById('remote-active-box'),
+  remoteQrImg: document.getElementById('remote-qr-img'),
+  remoteTunnelUrl: document.getElementById('remote-tunnel-url'),
+  remoteAccessPin: document.getElementById('remote-access-pin'),
+  btnCopyMobileUrl: document.getElementById('btn-copy-mobile-url'),
   btnEngineSettings: document.getElementById('btn-engine-settings'),
   modalEngineSettings: document.getElementById('modal-engine-settings'),
   formEngineSettings: document.getElementById('form-engine-settings'),
@@ -1342,6 +1356,72 @@ async function restoreCurrentSnapshotIfRunning() {
 }
 
 el.btnBannerConnect.addEventListener('click', openEngineSettings);
+
+// One-Click Remote Tunnel Modal
+let currentMobileConnectUrl = '';
+
+function renderTunnelModalState(data) {
+  if (data && data.running && data.url) {
+    el.btnTunnelStart.textContent = '✅ 원격 서버 실행 중';
+    el.btnTunnelStart.disabled = true;
+    el.remoteActiveBox.classList.remove('hidden');
+    el.remoteActiveBox.classList.add('flex');
+    el.remoteTunnelUrl.textContent = data.url;
+    el.remoteAccessPin.textContent = data.access_token || '(없음)';
+    currentMobileConnectUrl = data.mobile_url || data.url;
+    el.remoteQrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(currentMobileConnectUrl)}`;
+  } else {
+    el.btnTunnelStart.textContent = '🚀 원클릭 원격 서버 켜기';
+    el.btnTunnelStart.disabled = false;
+    el.remoteActiveBox.classList.add('hidden');
+    el.remoteActiveBox.classList.remove('flex');
+    currentMobileConnectUrl = '';
+  }
+}
+
+el.btnRemoteConnect.addEventListener('click', async () => {
+  el.modalRemoteConnect.classList.remove('hidden');
+  el.modalRemoteConnect.classList.add('flex');
+  try {
+    const res = await apiFetch('/api/tunnel/status');
+    if (res.ok) renderTunnelModalState(await res.json());
+  } catch {
+    // ignore
+  }
+});
+
+el.btnCloseRemoteModal.addEventListener('click', () => {
+  el.modalRemoteConnect.classList.add('hidden');
+  el.modalRemoteConnect.classList.remove('flex');
+});
+
+el.btnTunnelStart.addEventListener('click', async () => {
+  el.btnTunnelStart.disabled = true;
+  el.btnTunnelStart.textContent = '⏳ 터널 생성 및 자동 등록 중... (약 5초)';
+  try {
+    const res = await apiFetch('/api/tunnel/start', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '터널 시작 실패');
+    renderTunnelModalState(data);
+    showToast('원격 연결 및 GitHub Pages 자동 등록이 완료되었습니다!', 'success');
+  } catch (err) {
+    el.btnTunnelStart.disabled = false;
+    el.btnTunnelStart.textContent = '🚀 원클릭 원격 서버 켜기';
+    showToast(err.message, 'error');
+  }
+});
+
+el.btnTunnelStop.addEventListener('click', async () => {
+  const res = await apiFetch('/api/tunnel/stop', { method: 'POST' });
+  if (res.ok) renderTunnelModalState(await res.json());
+  showToast('원격 연결이 종료되었습니다.', 'info');
+});
+
+el.btnCopyMobileUrl.addEventListener('click', () => {
+  if (currentMobileConnectUrl) {
+    copyToClipboard(currentMobileConnectUrl, '원클릭 모바일 접속 링크가 복사되었습니다!');
+  }
+});
 
 // Mobile section switcher
 function switchMobileSection(target) {
