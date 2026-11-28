@@ -147,6 +147,8 @@ const el = {
   deptDraftIconInput: document.getElementById('dept-draft-icon-input'),
   deptDraftNameInput: document.getElementById('dept-draft-name-input'),
   deptDraftDescInput: document.getElementById('dept-draft-desc-input'),
+  deptDraftCountLabel: document.getElementById('dept-draft-count-label'),
+  btnDeptAddMember: document.getElementById('btn-dept-add-member'),
   deptDraftStaffList: document.getElementById('dept-draft-staff-list'),
   btnDeptSaveActivate: document.getElementById('btn-dept-save-activate'),
   deptChatInput: document.getElementById('dept-chat-input'),
@@ -2490,17 +2492,30 @@ function renderDeptDraft() {
   if (el.deptDraftIconInput) el.deptDraftIconInput.value = deptChatDraft.icon || '🏛️';
   if (el.deptDraftNameInput) el.deptDraftNameInput.value = deptChatDraft.name || '새 업무 부서';
   if (el.deptDraftDescInput) el.deptDraftDescInput.value = deptChatDraft.description || '';
+  if (el.deptDraftCountLabel) el.deptDraftCountLabel.textContent = `구성 인원: ${deptChatDraft.staff.length}명 (제한 없음)`;
   el.deptDraftStaffList.innerHTML = '';
-  deptChatDraft.staff.forEach((s) => {
+  deptChatDraft.staff.forEach((s, idx) => {
     const item = document.createElement('div');
-    item.className = 'rounded-lg bg-obsidian/70 border border-white/[0.07] px-2.5 py-1.5 text-[11px] flex items-center gap-2';
+    item.className = 'rounded-lg bg-obsidian/70 border border-white/[0.07] px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2';
     item.innerHTML = `
-      <span>${escapeHtml(s.avatar || '🤖')}</span>
-      <div class="min-w-0">
-        <div class="font-semibold text-slate-100 truncate">${escapeHtml(s.name || s.id)}</div>
-        <div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.expertise || s.role || '')}</div>
+      <div class="flex items-center gap-2 min-w-0">
+        <span>${escapeHtml(s.avatar || '🤖')}</span>
+        <div class="min-w-0">
+          <div class="font-semibold text-slate-100 truncate">${escapeHtml(s.name || s.id)}</div>
+          <div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.expertise || s.role || '')}</div>
+        </div>
       </div>
+      <button type="button" data-del-draft-member="${idx}" title="이 팀원 빼기"
+        class="text-slate-500 hover:text-rose-300 px-1 cursor-pointer shrink-0">✕</button>
     `;
+    item.querySelector('[data-del-draft-member]').addEventListener('click', () => {
+      if (deptChatDraft.staff.length <= 1) {
+        showToast('부서에는 최소 1명의 팀원이 필요합니다.', 'info');
+        return;
+      }
+      deptChatDraft.staff.splice(idx, 1);
+      renderDeptDraft();
+    });
     el.deptDraftStaffList.appendChild(item);
   });
 }
@@ -2637,6 +2652,28 @@ async function sendDeptBuilderChat() {
 }
 
 el.btnCreateDept.addEventListener('click', () => openDeptBuilder(null));
+if (el.btnDeptAddMember) {
+  el.btnDeptAddMember.addEventListener('click', () => {
+    if (!deptChatDraft) {
+      deptChatDraft = { id: '', name: '새 업무 부서', icon: '🏛️', description: '', staff: [] };
+    }
+    const name = prompt('추가할 팀원의 직무명을 입력하세요 (예: 가격 비교 전문가, 데이터 분석가)');
+    if (!name || !name.trim()) return;
+    const rolePrompt = prompt(`'${name.trim()}' 팀원이 맡을 구체적인 역할을 입력하세요`, `${name.trim()} 관점에서 핵심 자료를 조사하고 정리하세요.`) || '';
+    const idx = (deptChatDraft.staff || []).length + 1;
+    deptChatDraft.staff.push({
+      id: `member_${idx}`,
+      name: name.trim(),
+      role: name.trim(),
+      avatar: '👤',
+      color: 'indigo',
+      expertise: name.trim(),
+      max_chars: 1000,
+      system_prompt: rolePrompt.trim() || `당신은 ${name.trim()}입니다. 맡은 업무를 정확하고 자연스러운 한국어로 정리하세요.`,
+    });
+    renderDeptDraft();
+  });
+}
 el.btnCloseDeptModal.addEventListener('click', closeDeptBuilder);
 el.btnDeptChatSend.addEventListener('click', sendDeptBuilderChat);
 el.deptChatInput.addEventListener('keydown', (e) => {

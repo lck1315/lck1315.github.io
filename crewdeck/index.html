@@ -1029,8 +1029,8 @@
         <div class="flex items-center gap-2.5">
           <span class="text-lg">🏛️</span>
           <div>
-            <h3 class="text-sm font-semibold text-white">AI 채팅으로 새 업무 부서 만들기</h3>
-            <p class="text-[11px] text-slate-400">사용할 AI 모델을 고르고 채팅으로 원하는 업무를 말하면 부서와 직원이 자동 구성됩니다.</p>
+            <h3 class="text-sm font-semibold text-white">업무 부서 만들기</h3>
+            <p class="text-[11px] text-slate-400">원하는 업무와 인원 수(제한 없음)를 입력하면 부서와 팀원이 자동 구성됩니다.</p>
           </div>
         </div>
         <button type="button" id="btn-close-dept-modal"
@@ -1085,7 +1085,14 @@
             ✅ 부서 저장 &amp; 즉시 투입
           </button>
         </div>
-        <div id="dept-draft-staff-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[150px] overflow-y-auto">
+        <div class="flex items-center justify-between text-[11px] text-slate-300 pt-1">
+          <span id="dept-draft-count-label" class="font-mono text-indigo-200">팀원 0명</span>
+          <button type="button" id="btn-dept-add-member"
+            class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/[0.08] cursor-pointer">
+            + 팀원 직접 추가
+          </button>
+        </div>
+        <div id="dept-draft-staff-list" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[170px] overflow-y-auto">
           <!-- Staff chips -->
         </div>
       </div>
