@@ -209,6 +209,14 @@ const el = {
 
   finalReportEmpty: document.getElementById('final-report-empty'),
   finalReportContent: document.getElementById('final-report-content'),
+  deliverableArtifactsBar: document.getElementById('deliverable-artifacts-bar'),
+  deliverableCardsGrid: document.getElementById('deliverable-cards-grid'),
+  artifactInlinePreview: document.getElementById('artifact-inline-preview'),
+  artifactPreviewTitle: document.getElementById('artifact-preview-title'),
+  artifactPreviewDownload: document.getElementById('artifact-preview-download'),
+  btnCloseArtifactPreview: document.getElementById('btn-close-artifact-preview'),
+  artifactPreviewBody: document.getElementById('artifact-preview-body'),
+  reportPolishBar: document.getElementById('report-polish-bar'),
   cliLogStream: document.getElementById('cli-log-stream'),
 
   // Output modal
@@ -551,9 +559,9 @@ function handleWsEvent(evt) {
       setRunningState(false);
       showPipelineBanner(`모든 프로젝트 완료 (총 ${evt.total_duration_sec}초 소요)`, false);
       state.finalReportMarkdown = evt.final_report || '';
-      renderFinalReport(state.finalReportMarkdown);
+      renderFinalReport(state.finalReportMarkdown, evt.generated_artifacts || null);
       loadHistoryList();
-      showToast('최종 임원 보고서가 완성되었습니다!', 'success');
+      showToast('보고서와 요청하신 파일이 완성되었습니다!', 'success');
       break;
 
     case 'pipeline_error':
@@ -630,11 +638,11 @@ function renderStaffRoster() {
             <div class="text-[10px] text-slate-400 truncate font-mono">${escapeHtml(member.role)}</div>
             <div class="flex items-center gap-1.5 mt-1">
               <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono ${mInfo.engine === 'ollama'
-                ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-                : mInfo.isCustom
-                  ? 'bg-indigo-500/15 text-indigo-200 border border-indigo-400/25'
-                  : 'bg-white/[0.04] text-slate-400 border border-white/[0.06]'
-                }">${mInfo.icon} ${escapeHtml(mInfo.model)}</span>
+        ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+        : mInfo.isCustom
+          ? 'bg-indigo-500/15 text-indigo-200 border border-indigo-400/25'
+          : 'bg-white/[0.04] text-slate-400 border border-white/[0.06]'
+      }">${mInfo.icon} ${escapeHtml(mInfo.model)}</span>
             </div>
           </div>
         </div>
@@ -979,6 +987,9 @@ function resetOfficeForNewRun() {
     el.handoffPlanBoard.classList.add('hidden');
     el.handoffRoutesList.innerHTML = '';
   }
+  if (el.deliverableArtifactsBar) el.deliverableArtifactsBar.classList.add('hidden');
+  if (el.artifactInlinePreview) el.artifactInlinePreview.classList.add('hidden');
+  if (el.reportPolishBar) el.reportPolishBar.classList.add('hidden');
   renderVirtualOffice();
 }
 
@@ -1241,7 +1252,7 @@ async function runProject() {
   }
 }
 
-function renderFinalReport(markdownText) {
+function renderFinalReport(markdownText, artifacts = null) {
   if (!markdownText) return;
   el.finalReportEmpty.classList.add('hidden');
   el.finalReportContent.classList.remove('hidden');
@@ -1255,7 +1266,170 @@ function renderFinalReport(markdownText) {
   el.btnSlideReport.disabled = false;
   el.btnMediaStudio.disabled = !state.currentSessionId;
   el.btnOpenFolder.disabled = !state.currentSessionId;
+  if (el.reportPolishBar && state.currentSessionId) {
+    el.reportPolishBar.classList.remove('hidden');
+    el.reportPolishBar.classList.add('flex');
+  }
+  if (state.currentSessionId) {
+    renderDeliverableCards(artifacts);
+  }
 }
+
+function renderDeliverableCards(artifacts = null) {
+  if (!el.deliverableArtifactsBar || !el.deliverableCardsGrid || !state.currentSessionId) return;
+  const sid = state.currentSessionId;
+  const items = Array.isArray(artifacts) && artifacts.length
+    ? artifacts
+    : [
+        { type: 'pptx', label: 'PowerPoint (.pptx)', download_url: `/api/history/${sid}/pptx` },
+        { type: 'xlsx', label: 'Excel 시트 (.xlsx)', download_url: `/api/history/${sid}/xlsx` },
+        { type: 'docx', label: 'Word 보고서 (.docx)', download_url: `/api/history/${sid}/docx` },
+        { type: 'html', label: '인쇄·PDF (.html)', download_url: `/api/history/${sid}/html` },
+      ];
+
+  const badgeMap = {
+    pptx: { icon: '📊', tag: 'PPTX', cls: 'border-amber-400/25 bg-amber-500/10 text-amber-200' },
+    xlsx: { icon: '📈', tag: 'XLSX', cls: 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200' },
+    docx: { icon: '📝', tag: 'DOCX', cls: 'border-sky-400/25 bg-sky-500/10 text-sky-200' },
+    html: { icon: '🌐', tag: 'PDF/HTML', cls: 'border-indigo-400/25 bg-indigo-500/10 text-indigo-200' },
+  };
+
+  el.deliverableArtifactsBar.classList.remove('hidden');
+  el.deliverableArtifactsBar.classList.add('flex');
+  el.deliverableCardsGrid.innerHTML = '';
+
+  items.forEach((item) => {
+    const meta = badgeMap[item.type] || badgeMap.docx;
+    const dlUrl = window.crewdeckApiUrl ? window.crewdeckApiUrl(item.download_url) : item.download_url;
+    const card = document.createElement('div');
+    card.className = 'rounded-xl border border-white/[0.08] bg-card/80 p-3 flex flex-col gap-2 justify-between';
+    card.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-white truncate">${meta.icon} ${escapeHtml(item.label || meta.tag)}</span>
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-mono border ${meta.cls}">${meta.tag}</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" data-preview-type="${escapeHtml(item.type)}"
+          class="flex-1 py-1 rounded-lg text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 cursor-pointer">
+          미리보기
+        </button>
+        <a href="${dlUrl}" download
+          class="flex-1 py-1 rounded-lg text-[11px] font-medium text-center bg-indigo-600/80 hover:bg-indigo-500 text-white">
+          다운로드
+        </a>
+      </div>
+    `;
+    card.querySelector('[data-preview-type]').addEventListener('click', () => openInlineArtifactPreview(item.type, dlUrl));
+    el.deliverableCardsGrid.appendChild(card);
+  });
+}
+
+async function openInlineArtifactPreview(type, downloadUrl) {
+  if (!state.currentSessionId || !el.artifactInlinePreview) return;
+  const sid = encodeURIComponent(state.currentSessionId);
+  el.artifactInlinePreview.classList.remove('hidden');
+  el.artifactInlinePreview.classList.add('flex');
+  el.artifactPreviewDownload.href = downloadUrl;
+  el.artifactPreviewBody.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">미리보기를 준비하고 있습니다...</div>';
+
+  if (type === 'pptx') {
+    el.artifactPreviewTitle.textContent = 'PowerPoint 슬라이드 미리보기';
+    try {
+      const res = await fetch(`/api/history/${sid}/studio/generate/slide_deck`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '슬라이드 미리보기 실패');
+      const slides = data.slides || [];
+      let curIdx = 0;
+      const renderSlideBox = () => {
+        const s = slides[curIdx];
+        const imgUrl = window.crewdeckApiUrl
+          ? window.crewdeckApiUrl(`/api/history/${sid}/media/file/${encodeURIComponent(s.filename)}`)
+          : `/api/history/${sid}/media/file/${encodeURIComponent(s.filename)}`;
+        el.artifactPreviewBody.innerHTML = `
+          <div class="flex flex-col gap-2.5">
+            <img src="${imgUrl}" alt="${escapeHtml(s.title)}" class="w-full rounded-xl border border-white/[0.08] aspect-video object-contain bg-black" />
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <button type="button" id="inline-slide-prev" class="px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-white cursor-pointer" ${curIdx === 0 ? 'disabled style="opacity:0.4"' : ''}>◀ 이전</button>
+              <span class="font-mono text-slate-300">${curIdx + 1} / ${slides.length} · ${escapeHtml(s.title)}</span>
+              <button type="button" id="inline-slide-next" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer" ${curIdx === slides.length - 1 ? 'disabled style="opacity:0.4"' : ''}>다음 ▶</button>
+            </div>
+          </div>
+        `;
+        const pBtn = document.getElementById('inline-slide-prev');
+        const nBtn = document.getElementById('inline-slide-next');
+        if (pBtn) pBtn.addEventListener('click', () => { if (curIdx > 0) { curIdx -= 1; renderSlideBox(); } });
+        if (nBtn) nBtn.addEventListener('click', () => { if (curIdx < slides.length - 1) { curIdx += 1; renderSlideBox(); } });
+      };
+      if (slides.length) renderSlideBox();
+    } catch (err) {
+      el.artifactPreviewBody.innerHTML = `<div class="py-4 text-xs text-rose-300">${escapeHtml(err.message)}</div>`;
+    }
+    return;
+  }
+
+  if (type === 'xlsx') {
+    el.artifactPreviewTitle.textContent = 'Excel 시트 미리보기';
+    try {
+      const res = await fetch(`/api/history/${sid}/xlsx-preview`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Excel 미리보기 실패');
+      const sheets = data.sheets || [];
+      let activeSheet = 0;
+      const renderSheet = () => {
+        const sh = sheets[activeSheet] || { name: 'Sheet1', rows: [] };
+        const tabsHtml = sheets
+          .map((s, idx) => `<button type="button" data-sheet-idx="${idx}" class="px-2.5 py-1 rounded-lg text-[11px] font-mono cursor-pointer ${idx === activeSheet ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' : 'bg-white/[0.04] text-slate-400'}">${escapeHtml(s.name)}</button>`)
+          .join('');
+        const rowsHtml = (sh.rows || [])
+          .map((r, rIdx) => `<tr>${r.map((cell) => rIdx === 0 ? `<th class="border border-white/[0.08] bg-white/[0.06] px-2.5 py-1.5 text-left font-semibold text-white whitespace-nowrap">${escapeHtml(cell)}</th>` : `<td class="border border-white/[0.06] px-2.5 py-1.5 text-slate-300 align-top max-w-[320px] break-words">${escapeHtml(cell)}</td>`).join('')}</tr>`)
+          .join('');
+        el.artifactPreviewBody.innerHTML = `
+          <div class="flex flex-col gap-2.5">
+            <div class="flex flex-wrap gap-1.5">${tabsHtml}</div>
+            <div class="overflow-auto max-h-[340px] rounded-xl border border-white/[0.08]">
+              <table class="w-full border-collapse text-[11px]">${rowsHtml}</table>
+            </div>
+          </div>
+        `;
+        el.artifactPreviewBody.querySelectorAll('[data-sheet-idx]').forEach((b) => {
+          b.addEventListener('click', () => {
+            activeSheet = parseInt(b.getAttribute('data-sheet-idx'), 10) || 0;
+            renderSheet();
+          });
+        });
+      };
+      renderSheet();
+    } catch (err) {
+      el.artifactPreviewBody.innerHTML = `<div class="py-4 text-xs text-rose-300">${escapeHtml(err.message)}</div>`;
+    }
+    return;
+  }
+
+  if (type === 'html') {
+    el.artifactPreviewTitle.textContent = '인쇄·PDF 문서 미리보기';
+    el.artifactPreviewBody.innerHTML = `<iframe src="${downloadUrl}" class="w-full h-[380px] rounded-xl bg-white border border-white/[0.1]"></iframe>`;
+    return;
+  }
+
+  el.artifactPreviewTitle.textContent = 'Word 문서 미리보기';
+  el.artifactPreviewBody.innerHTML = '<div class="text-xs text-slate-300 leading-relaxed">아래 보고서 본문이 Word(.docx) 양식과 표 그대로 깔끔하게 저장됩니다. 우측 상단 <strong>다운로드</strong> 버튼을 눌러 바로 받으세요.</div>';
+}
+
+if (el.btnCloseArtifactPreview) {
+  el.btnCloseArtifactPreview.addEventListener('click', () => {
+    el.artifactInlinePreview.classList.add('hidden');
+  });
+}
+
+document.querySelectorAll('[data-polish-prompt]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const p = btn.getAttribute('data-polish-prompt') || '';
+    if (!p || !el.qaChatInput) return;
+    el.qaChatInput.value = p;
+    sendQuickQa();
+    if (window.innerWidth < 1024) switchMobileSection('command');
+  });
+});
 
 function appendCliLog(evt) {
   state.logs.push(evt);
@@ -1363,7 +1537,7 @@ async function restoreHistorySession(sessionId, notify = false) {
     }
 
     state.finalReportMarkdown = record.final_report || '';
-    renderFinalReport(state.finalReportMarkdown);
+    renderFinalReport(state.finalReportMarkdown, record.generated_artifacts || null);
     showPipelineBanner(`최근 완료 보고서 (${record.session_id} · 총 ${record.total_duration_sec}s)`, false);
     closeHistoryDrawer();
     switchTab('report');
@@ -2107,7 +2281,7 @@ function renderStudioFeatureResult(data) {
       try {
         window.mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' });
         window.mermaid.run({ nodes: [canvas] });
-      } catch {}
+      } catch { }
     }
     return;
   }
@@ -2336,7 +2510,7 @@ el.btnOpenNotebookLm.addEventListener('click', async () => {
   if (!state.currentSessionId) return;
   const txt = currentMediaBundle && currentMediaBundle.notebooklm ? currentMediaBundle.notebooklm.audio_overview_prompt : '';
   if (txt) {
-    try { await navigator.clipboard.writeText(txt); } catch {}
+    try { await navigator.clipboard.writeText(txt); } catch { }
   }
   await fetch(`/api/history/${encodeURIComponent(state.currentSessionId)}/media/open-external`, {
     method: 'POST',
@@ -2405,11 +2579,10 @@ function renderDepartmentList() {
   el.departmentList.innerHTML = '';
   departmentsList.forEach((dept) => {
     const chip = document.createElement('div');
-    chip.className = `inline-flex items-center gap-1.5 rounded-lg border text-[11px] transition ${
-      dept.is_custom
+    chip.className = `inline-flex items-center gap-1.5 rounded-lg border text-[11px] transition ${dept.is_custom
         ? 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/25'
         : 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.09]'
-    }`;
+      }`;
 
     const labelBtn = document.createElement('button');
     labelBtn.type = 'button';
@@ -2472,11 +2645,10 @@ function renderDeptChatMessages() {
   deptChatHistory.forEach((m) => {
     const isUser = m.role === 'user';
     const bubble = document.createElement('div');
-    bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
-      isUser
+    bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${isUser
         ? 'ml-auto bg-indigo-500 text-white'
         : 'mr-auto bg-card border border-white/[0.08] text-slate-200'
-    }`;
+      }`;
     bubble.textContent = m.content;
     el.deptChatMessages.appendChild(bubble);
   });
@@ -2529,12 +2701,12 @@ function populateDeptBuilderModelOptions() {
   const agyList = state.agyModels.length
     ? state.agyModels
     : [
-        { id: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)' },
-        { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
-        { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
-        { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
-        { id: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)' },
-      ];
+      { id: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)' },
+      { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+      { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
+      { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
+      { id: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)' },
+    ];
   const agyGrp = document.createElement('optgroup');
   agyGrp.label = '⚡ Google Antigravity (API 키 불필요)';
   agyList.forEach((m) => {
@@ -3036,10 +3208,10 @@ function populateQaModelOptions() {
   const agyList = state.agyModels.length
     ? state.agyModels
     : [
-        { id: 'gemini-4-neon-medium', label: 'Neon Medium' },
-        { id: 'gemini-4-neon-high', label: 'Neon High' },
-        { id: 'gemini-3.8-flash-high', label: 'Flash High' },
-      ];
+      { id: 'gemini-4-neon-medium', label: 'Neon Medium' },
+      { id: 'gemini-4-neon-high', label: 'Neon High' },
+      { id: 'gemini-3.8-flash-high', label: 'Flash High' },
+    ];
   agyList.forEach((m) => {
     const opt = document.createElement('option');
     opt.value = `agy::${m.id}`;
@@ -3067,11 +3239,10 @@ function renderQaMessages() {
   qaHistory.forEach((m) => {
     const isUser = m.role === 'user';
     const bubble = document.createElement('div');
-    bubble.className = `rounded-xl px-3 py-2 leading-relaxed ${
-      isUser
+    bubble.className = `rounded-xl px-3 py-2 leading-relaxed ${isUser
         ? 'ml-6 bg-indigo-500 text-white text-xs'
         : 'mr-2 bg-card border border-white/[0.08] text-slate-200 text-xs'
-    }`;
+      }`;
     if (isUser) {
       bubble.textContent = m.content;
     } else {
