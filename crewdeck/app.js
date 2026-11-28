@@ -26,6 +26,8 @@
   };
 })();
 
+const CLIENT_ID = `cli_${Math.random().toString(36).slice(2, 10)}`;
+
 const state = {
   staff: [],
   agyModels: [],
@@ -489,9 +491,31 @@ function handleWsEvent(evt) {
       state.currentSessionId = evt.session_id;
       el.currentSessionId.textContent = evt.session_id;
       el.sessionMetaPill.classList.remove('hidden');
+      if (evt.ceo_instruction && el.ceoInstruction && el.ceoInstruction.value !== evt.ceo_instruction) {
+        el.ceoInstruction.value = evt.ceo_instruction;
+      }
       setRunningState(true);
       resetOfficeForNewRun();
-      showPipelineBanner('AI 팀장이 CEO 지시를 접수했습니다...', true);
+      showPipelineBanner('팀장이 업무 지시를 분석하고 있습니다...', true);
+      break;
+
+    case 'instruction_sync':
+      if (evt.client_id !== CLIENT_ID && el.ceoInstruction && typeof evt.instruction === 'string') {
+        if (el.ceoInstruction.value !== evt.instruction) {
+          el.ceoInstruction.value = evt.instruction;
+        }
+      }
+      break;
+
+    case 'workspace_sync':
+      if (evt.kind === 'departments_updated') {
+        loadDepartments();
+        loadStaff();
+      } else if (evt.kind === 'staff_updated') {
+        loadStaff();
+      } else if (evt.kind === 'history_updated') {
+        loadHistoryList();
+      }
       break;
 
     case 'stage_change':
@@ -1754,9 +1778,33 @@ el.btnNewProject.addEventListener('click', () => {
   el.sessionMetaPill.classList.add('hidden');
   el.pipelineBanner.classList.add('hidden');
   el.ceoInstruction.value = '';
+  broadcastInstructionDraft('');
   resetOfficeForNewRun();
   el.ceoInstruction.focus();
 });
+
+let _instructionSyncTimer = null;
+function broadcastInstructionDraft(text) {
+  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+    try {
+      state.ws.send(JSON.stringify({ type: 'instruction_sync', instruction: text, client_id: CLIENT_ID }));
+      return;
+    } catch {}
+  }
+  fetch('/api/workspace/sync-instruction', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ instruction: text, client_id: CLIENT_ID }),
+  }).catch(() => {});
+}
+
+if (el.ceoInstruction) {
+  el.ceoInstruction.addEventListener('input', () => {
+    clearTimeout(_instructionSyncTimer);
+    const val = el.ceoInstruction.value;
+    _instructionSyncTimer = setTimeout(() => broadcastInstructionDraft(val), 220);
+  });
+}
 
 el.btnAddStaff.addEventListener('click', () => openStaffEditor('create'));
 el.btnModeChat.addEventListener('click', () => setStaffCreateSubmode('chat'));
@@ -3501,6 +3549,9 @@ async function restoreCurrentSnapshotOrLatest() {
     // If not running, automatically load the most recent completed report so results are immediately visible
     if (snap.latest_history_id) {
       await restoreHistorySession(snap.latest_history_id, false);
+    }
+    if (typeof snap.draft_instruction === 'string' && snap.draft_instruction.trim() && !el.ceoInstruction.value.trim()) {
+      el.ceoInstruction.value = snap.draft_instruction;
     }
   } catch {
     // ignore
