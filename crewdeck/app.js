@@ -144,7 +144,14 @@ const el = {
   officeActiveCountBadge: document.getElementById('office-active-count-badge'),
   departmentList: document.getElementById('department-list'),
   btnCreateDept: document.getElementById('btn-create-dept'),
+  btnEditTeamChat: document.getElementById('btn-edit-team-chat'),
   modalDeptBuilder: document.getElementById('modal-dept-builder'),
+  deptModalIcon: document.getElementById('dept-modal-icon'),
+  deptModalTitle: document.getElementById('dept-modal-title'),
+  deptModalSubtitle: document.getElementById('dept-modal-subtitle'),
+  deptDraftMetaRow: document.getElementById('dept-draft-meta-row'),
+  teamDraftMetaBadge: document.getElementById('team-draft-meta-badge'),
+  teamChatQuickPrompts: document.getElementById('team-chat-quick-prompts'),
   btnCloseDeptModal: document.getElementById('btn-close-dept-modal'),
   deptChatMessages: document.getElementById('dept-chat-messages'),
   deptDraftCard: document.getElementById('dept-draft-card'),
@@ -2618,6 +2625,7 @@ el.btnGenerateVideo.addEventListener('click', async () => {
 let departmentsList = [];
 let deptChatHistory = [];
 let deptChatDraft = null;
+let teamEditMode = false;
 
 async function loadDepartments() {
   try {
@@ -2796,9 +2804,75 @@ function getSelectedDeptModelChoice() {
   return { engine: '', model: '', label: `${engine === 'ollama' ? '💻' : '⚡'} ${model}` };
 }
 
-function openDeptBuilder(existingDept = null) {
+function syncDeptModalModeUI() {
+  if (teamEditMode) {
+    if (el.deptModalIcon) el.deptModalIcon.textContent = '✨';
+    if (el.deptModalTitle) el.deptModalTitle.textContent = '전체 팀 구성 · 채팅식 편집기';
+    if (el.deptModalSubtitle) el.deptModalSubtitle.textContent = '현재 팀원들의 인원 수, 역할, 말투, 모델을 채팅으로 한 번에 재구성할 수 있습니다.';
+    if (el.deptDraftMetaRow) el.deptDraftMetaRow.classList.add('hidden');
+    if (el.teamDraftMetaBadge) {
+      el.teamDraftMetaBadge.classList.remove('hidden');
+      el.teamDraftMetaBadge.classList.add('flex');
+    }
+    if (el.teamChatQuickPrompts) {
+      el.teamChatQuickPrompts.classList.remove('hidden');
+      el.teamChatQuickPrompts.classList.add('flex');
+    }
+    if (el.btnDeptSaveActivate) el.btnDeptSaveActivate.textContent = '✅ 변경된 팀 구성 바로 적용';
+    if (el.deptChatInput) el.deptChatInput.placeholder = '예: 유튜브 쇼츠 전문 PD 1명 추가하고, 기존 마케터는 데이터 분석 중심으로 바꿔줘';
+  } else {
+    if (el.deptModalIcon) el.deptModalIcon.textContent = '🏛️';
+    if (el.deptModalTitle) el.deptModalTitle.textContent = '업무 부서 만들기';
+    if (el.deptModalSubtitle) el.deptModalSubtitle.textContent = '원하는 업무와 인원 수(제한 없음)를 입력하면 부서와 팀원이 자동 구성됩니다.';
+    if (el.deptDraftMetaRow) el.deptDraftMetaRow.classList.remove('hidden');
+    if (el.teamDraftMetaBadge) {
+      el.teamDraftMetaBadge.classList.add('hidden');
+      el.teamDraftMetaBadge.classList.remove('flex');
+    }
+    if (el.teamChatQuickPrompts) {
+      el.teamChatQuickPrompts.classList.add('hidden');
+      el.teamChatQuickPrompts.classList.remove('flex');
+    }
+    if (el.btnDeptSaveActivate) el.btnDeptSaveActivate.textContent = '✅ 부서 저장 & 즉시 투입';
+    if (el.deptChatInput) el.deptChatInput.placeholder = '예: 유튜브 쇼츠 기획·대본·썸네일·편집 가이드를 만드는 부서 구성해줘';
+  }
+}
+
+function openTeamChatEditor() {
+  teamEditMode = true;
   populateDeptBuilderModelOptions();
+  if (el.deptApplyModelStaff) el.deptApplyModelStaff.checked = false;
   el.deptActiveModelStatus.classList.add('hidden');
+  syncDeptModalModeUI();
+
+  const currentStaff = JSON.parse(JSON.stringify(state.staff || []));
+  deptChatDraft = {
+    id: 'active_team',
+    name: '현재 활성 팀',
+    icon: '👥',
+    description: '',
+    staff: currentStaff,
+  };
+  const summaryNames = currentStaff.map((s, i) => `${i + 1}. ${s.avatar || '🤖'} ${s.name}`).join('\n');
+  deptChatHistory = [
+    {
+      role: 'assistant',
+      content: `현재 활성 팀(${currentStaff.length}명)을 불러왔습니다! ✏️\n\n${summaryNames || '(등록된 팀원 없음)'}\n\n원하시는 변경 사항을 채팅으로 편하게 말씀해 주세요.\n예: "1번 빼고 법무 검토자 넣어줘", "전체 팀을 6명으로 늘리고 역할 다시 짜줘", "보고서 톤을 더 실무적으로 바꿔줘"`,
+    },
+  ];
+  renderDeptChatMessages();
+  renderDeptDraft();
+  el.modalDeptBuilder.classList.remove('hidden');
+  el.modalDeptBuilder.classList.add('flex');
+  el.deptChatInput.focus();
+}
+
+function openDeptBuilder(existingDept = null) {
+  teamEditMode = false;
+  populateDeptBuilderModelOptions();
+  if (el.deptApplyModelStaff) el.deptApplyModelStaff.checked = true;
+  el.deptActiveModelStatus.classList.add('hidden');
+  syncDeptModalModeUI();
   if (existingDept) {
     deptChatDraft = {
       id: existingDept.id || '',
@@ -2845,10 +2919,13 @@ async function sendDeptBuilderChat() {
   el.btnDeptChatSend.disabled = true;
   el.btnDeptChatSend.textContent = '설계 중...';
   el.deptActiveModelStatus.classList.remove('hidden');
-  el.deptActiveModelText.textContent = `현재 [${choice.label}] 모델이 부서 구성을 분석·설계하고 있습니다...`;
+  el.deptActiveModelText.textContent = teamEditMode
+    ? `현재 [${choice.label}] 모델이 팀 구성과 역할 변경안을 정리하고 있습니다...`
+    : `현재 [${choice.label}] 모델이 부서 구성을 분석·설계하고 있습니다...`;
 
   try {
-    const res = await fetch('/api/departments/assistant-chat', {
+    const endpoint = teamEditMode ? '/api/staff/team-chat' : '/api/departments/assistant-chat';
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2859,10 +2936,13 @@ async function sendDeptBuilderChat() {
       }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'AI 부서 설계 실패');
+    if (!res.ok) throw new Error(data.detail || (teamEditMode ? 'AI 팀 편집 실패' : 'AI 부서 설계 실패'));
     const usedTag = data.used_model ? `[${data.used_engine === 'ollama' ? '💻' : '⚡'} ${data.used_model}] ` : '';
-    deptChatHistory.push({ role: 'assistant', content: `${usedTag}${data.reply || '부서 초안을 구성했습니다!'}` });
-    if (data.department_draft) {
+    deptChatHistory.push({ role: 'assistant', content: `${usedTag}${data.reply || (teamEditMode ? '팀 구성을 수정했습니다!' : '부서 초안을 구성했습니다!')}` });
+    if (teamEditMode && Array.isArray(data.staff)) {
+      deptChatDraft = { ...(deptChatDraft || { id: 'active_team', name: '현재 활성 팀', icon: '👥', description: '' }), staff: data.staff };
+      renderDeptDraft();
+    } else if (data.department_draft) {
       deptChatDraft = data.department_draft;
       renderDeptDraft();
     }
@@ -2879,6 +2959,18 @@ async function sendDeptBuilderChat() {
 }
 
 el.btnCreateDept.addEventListener('click', () => openDeptBuilder(null));
+if (el.btnEditTeamChat) {
+  el.btnEditTeamChat.addEventListener('click', () => openTeamChatEditor());
+}
+if (el.teamChatQuickPrompts) {
+  el.teamChatQuickPrompts.querySelectorAll('[data-team-prompt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (el.btnDeptChatSend.disabled) return;
+      el.deptChatInput.value = btn.getAttribute('data-team-prompt') || '';
+      sendDeptBuilderChat();
+    });
+  });
+}
 if (el.btnDeptAddMember) {
   el.btnDeptAddMember.addEventListener('click', () => {
     if (!deptChatDraft) {
@@ -2922,6 +3014,19 @@ el.btnDeptSaveActivate.addEventListener('click', async () => {
       engine_override: applyToStaff ? choice.engine : (s.engine_override || ''),
       model_override: applyToStaff ? choice.model : (s.model_override || ''),
     }));
+    if (teamEditMode) {
+      const res = await fetch('/api/staff/bulk', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ staff: staffPayload }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '팀 구성 저장 실패');
+      closeDeptBuilder();
+      await loadStaff();
+      showToast(`전체 팀 구성(${data.length}명)이 업데이트되었습니다!`, 'success');
+      return;
+    }
     const editedPayload = {
       ...deptChatDraft,
       icon: (el.deptDraftIconInput && el.deptDraftIconInput.value.trim()) || deptChatDraft.icon || '🏛️',
