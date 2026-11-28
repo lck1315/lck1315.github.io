@@ -1314,11 +1314,11 @@ function renderDeliverableCards(artifacts = null) {
   const items = Array.isArray(artifacts) && artifacts.length
     ? artifacts
     : [
-        { type: 'pptx', label: 'PowerPoint (.pptx)', download_url: `/api/history/${sid}/pptx` },
-        { type: 'xlsx', label: 'Excel 시트 (.xlsx)', download_url: `/api/history/${sid}/xlsx` },
-        { type: 'docx', label: 'Word 보고서 (.docx)', download_url: `/api/history/${sid}/docx` },
-        { type: 'html', label: '인쇄·PDF (.html)', download_url: `/api/history/${sid}/html` },
-      ];
+      { type: 'pptx', label: 'PowerPoint (.pptx)', download_url: `/api/history/${sid}/pptx` },
+      { type: 'xlsx', label: 'Excel 시트 (.xlsx)', download_url: `/api/history/${sid}/xlsx` },
+      { type: 'docx', label: 'Word 보고서 (.docx)', download_url: `/api/history/${sid}/docx` },
+      { type: 'html', label: '인쇄·PDF (.html)', download_url: `/api/history/${sid}/html` },
+    ];
 
   const badgeMap = {
     pptx: { icon: '📊', tag: 'PPTX', cls: 'border-amber-400/25 bg-amber-500/10 text-amber-200' },
@@ -1796,13 +1796,13 @@ function broadcastInstructionDraft(text) {
     try {
       state.ws.send(JSON.stringify({ type: 'instruction_sync', instruction: text, client_id: CLIENT_ID }));
       return;
-    } catch {}
+    } catch { }
   }
   fetch('/api/workspace/sync-instruction', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ instruction: text, client_id: CLIENT_ID }),
-  }).catch(() => {});
+  }).catch(() => { });
 }
 
 if (el.ceoInstruction) {
@@ -3552,9 +3552,44 @@ function setupLeftPanelDragAndDrop() {
   try {
     const saved = JSON.parse(localStorage.getItem('crewdeck_left_panel_order') || 'null');
     if (Array.isArray(saved) && saved.length) applyLeftPanelOrder(saved);
-  } catch {}
+  } catch { }
 
   let draggedCard = null;
+  let dropTargetCard = null;
+  let dropInsertAfter = false;
+
+  const dropIndicator = document.createElement('div');
+  dropIndicator.id = 'left-panel-drop-indicator';
+  dropIndicator.className = 'relative my-1 h-1 w-full rounded-full bg-gradient-to-r from-indigo-400 via-sky-400 to-indigo-400 shadow-[0_0_12px_rgba(99,102,241,0.9)] pointer-events-none transition-all duration-75 flex items-center justify-center';
+  dropIndicator.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-indigo-500 text-[10px] font-semibold text-white shadow-md whitespace-nowrap">여기에 배치</span>';
+
+  const clearDropIndicator = () => {
+    if (dropIndicator.parentNode) dropIndicator.parentNode.removeChild(dropIndicator);
+    el.sectionCommand.querySelectorAll('.left-panel-card').forEach((c) => c.classList.remove('border-indigo-400/60'));
+  };
+
+  el.sectionCommand.addEventListener('dragover', (e) => {
+    if (!draggedCard) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  });
+
+  el.sectionCommand.addEventListener('drop', (e) => {
+    if (!draggedCard || !dropTargetCard || dropTargetCard === draggedCard) {
+      clearDropIndicator();
+      return;
+    }
+    e.preventDefault();
+    if (dropInsertAfter) {
+      dropTargetCard.after(draggedCard);
+    } else {
+      dropTargetCard.before(draggedCard);
+    }
+    clearDropIndicator();
+    dropTargetCard = null;
+    localStorage.setItem('crewdeck_left_panel_order', JSON.stringify(getCurrentLeftPanelOrder()));
+  });
+
   el.sectionCommand.querySelectorAll('.left-panel-card[data-panel-id]').forEach((card) => {
     const handle = card.querySelector('.panel-drag-handle');
     if (handle) {
@@ -3564,7 +3599,8 @@ function setupLeftPanelDragAndDrop() {
     card.addEventListener('dragstart', (e) => {
       isDraggingPanel = true;
       draggedCard = card;
-      card.classList.add('opacity-50', 'ring-2', 'ring-indigo-400/60');
+      dropTargetCard = null;
+      card.classList.add('opacity-40', 'ring-2', 'ring-indigo-400/60');
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/panel-id', card.getAttribute('data-panel-id') || '');
@@ -3573,25 +3609,28 @@ function setupLeftPanelDragAndDrop() {
     card.addEventListener('dragend', () => {
       isDraggingPanel = false;
       card.removeAttribute('draggable');
-      card.classList.remove('opacity-50', 'ring-2', 'ring-indigo-400/60');
-      el.sectionCommand.querySelectorAll('.left-panel-card').forEach((c) => c.classList.remove('border-indigo-400'));
+      card.classList.remove('opacity-40', 'ring-2', 'ring-indigo-400/60');
+      clearDropIndicator();
       draggedCard = null;
+      dropTargetCard = null;
       localStorage.setItem('crewdeck_left_panel_order', JSON.stringify(getCurrentLeftPanelOrder()));
     });
     card.addEventListener('dragover', (e) => {
       if (!draggedCard || draggedCard === card) return;
       e.preventDefault();
-      card.classList.add('border-indigo-400');
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
       const rect = card.getBoundingClientRect();
       const after = e.clientY - rect.top > rect.height / 2;
+      dropTargetCard = card;
+      dropInsertAfter = after;
+      el.sectionCommand.querySelectorAll('.left-panel-card').forEach((c) => c.classList.remove('border-indigo-400/60'));
+      card.classList.add('border-indigo-400/60');
       if (after) {
-        card.after(draggedCard);
+        if (card.nextSibling !== dropIndicator) card.after(dropIndicator);
       } else {
-        card.before(draggedCard);
+        if (card.previousSibling !== dropIndicator) card.before(dropIndicator);
       }
-    });
-    card.addEventListener('dragleave', () => {
-      card.classList.remove('border-indigo-400');
     });
   });
 
