@@ -135,6 +135,8 @@ const el = {
   mobTabReport: document.getElementById('mob-tab-report'),
   sectionCommand: document.getElementById('section-command'),
   sectionReportCol: document.getElementById('section-report-col'),
+  btnSavePanelLayout: document.getElementById('btn-save-panel-layout'),
+  btnResetPanelLayout: document.getElementById('btn-reset-panel-layout'),
 
   staffCountBadge: document.getElementById('staff-count-badge'),
   officeActiveCountBadge: document.getElementById('office-active-count-badge'),
@@ -1968,9 +1970,11 @@ el.fileInputAttach.addEventListener('change', async (e) => {
   el.fileInputAttach.value = '';
 });
 
-// Full-window & Drop-zone Drag-and-Drop support (PDF, Word, Excel, PPTX, CSV, Code)
+// Full-window & Drop-zone Drag-and-Drop support (ignore internal panel reordering drags)
 let globalDragCounter = 0;
+let isDraggingPanel = false;
 window.addEventListener('dragenter', (e) => {
+  if (isDraggingPanel) return;
   if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
     e.preventDefault();
     globalDragCounter += 1;
@@ -1981,11 +1985,13 @@ window.addEventListener('dragenter', (e) => {
   }
 });
 window.addEventListener('dragover', (e) => {
+  if (isDraggingPanel) return;
   if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
     e.preventDefault();
   }
 });
 window.addEventListener('dragleave', (e) => {
+  if (isDraggingPanel) return;
   if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
     globalDragCounter = Math.max(0, globalDragCounter - 1);
     if (globalDragCounter === 0 && el.globalDropOverlay) {
@@ -1995,6 +2001,7 @@ window.addEventListener('dragleave', (e) => {
   }
 });
 window.addEventListener('drop', async (e) => {
+  if (isDraggingPanel) return;
   if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
     e.preventDefault();
     globalDragCounter = 0;
@@ -2580,8 +2587,8 @@ function renderDepartmentList() {
   departmentsList.forEach((dept) => {
     const chip = document.createElement('div');
     chip.className = `inline-flex items-center gap-1.5 rounded-lg border text-[11px] transition ${dept.is_custom
-        ? 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/25'
-        : 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.09]'
+      ? 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/25'
+      : 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.09]'
       }`;
 
     const labelBtn = document.createElement('button');
@@ -2646,8 +2653,8 @@ function renderDeptChatMessages() {
     const isUser = m.role === 'user';
     const bubble = document.createElement('div');
     bubble.className = `max-w-[85%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${isUser
-        ? 'ml-auto bg-indigo-500 text-white'
-        : 'mr-auto bg-card border border-white/[0.08] text-slate-200'
+      ? 'ml-auto bg-indigo-500 text-white'
+      : 'mr-auto bg-card border border-white/[0.08] text-slate-200'
       }`;
     bubble.textContent = m.content;
     el.deptChatMessages.appendChild(bubble);
@@ -3240,8 +3247,8 @@ function renderQaMessages() {
     const isUser = m.role === 'user';
     const bubble = document.createElement('div');
     bubble.className = `rounded-xl px-3 py-2 leading-relaxed ${isUser
-        ? 'ml-6 bg-indigo-500 text-white text-xs'
-        : 'mr-2 bg-card border border-white/[0.08] text-slate-200 text-xs'
+      ? 'ml-6 bg-indigo-500 text-white text-xs'
+      : 'mr-2 bg-card border border-white/[0.08] text-slate-200 text-xs'
       }`;
     if (isUser) {
       bubble.textContent = m.content;
@@ -3345,6 +3352,118 @@ function switchMobileSection(target) {
 
 if (el.mobTabCommand) el.mobTabCommand.addEventListener('click', () => switchMobileSection('command'));
 if (el.mobTabReport) el.mobTabReport.addEventListener('click', () => switchMobileSection('report'));
+
+// ------------------------------------------------------------------
+// 9. Resizable Q&A Box & Drag-and-Drop Left Panel Reordering + Save
+// ------------------------------------------------------------------
+const DEFAULT_LEFT_PANEL_ORDER = ['command', 'qa', 'departments', 'office', 'staff'];
+
+function setupQaResizePersistence() {
+  if (!el.qaChatMessages) return;
+  const savedH = localStorage.getItem('crewdeck_qa_height');
+  if (savedH) {
+    const px = parseInt(savedH, 10);
+    if (!Number.isNaN(px) && px >= 84 && px <= 520) {
+      el.qaChatMessages.style.height = `${px}px`;
+    }
+  }
+  el.qaChatMessages.addEventListener('mouseup', () => {
+    const h = el.qaChatMessages.offsetHeight;
+    if (h >= 84) localStorage.setItem('crewdeck_qa_height', String(h));
+  });
+}
+
+function applyLeftPanelOrder(orderArr) {
+  if (!el.sectionCommand || !Array.isArray(orderArr)) return;
+  const cardMap = {};
+  el.sectionCommand.querySelectorAll('.left-panel-card[data-panel-id]').forEach((card) => {
+    cardMap[card.getAttribute('data-panel-id')] = card;
+  });
+  orderArr.forEach((id) => {
+    if (cardMap[id]) el.sectionCommand.appendChild(cardMap[id]);
+  });
+  Object.keys(cardMap).forEach((id) => {
+    if (!orderArr.includes(id)) el.sectionCommand.appendChild(cardMap[id]);
+  });
+}
+
+function getCurrentLeftPanelOrder() {
+  if (!el.sectionCommand) return DEFAULT_LEFT_PANEL_ORDER;
+  return Array.from(el.sectionCommand.querySelectorAll('.left-panel-card[data-panel-id]')).map((c) =>
+    c.getAttribute('data-panel-id')
+  );
+}
+
+function setupLeftPanelDragAndDrop() {
+  if (!el.sectionCommand) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem('crewdeck_left_panel_order') || 'null');
+    if (Array.isArray(saved) && saved.length) applyLeftPanelOrder(saved);
+  } catch {}
+
+  let draggedCard = null;
+  el.sectionCommand.querySelectorAll('.left-panel-card[data-panel-id]').forEach((card) => {
+    const handle = card.querySelector('.panel-drag-handle');
+    if (handle) {
+      handle.addEventListener('mousedown', () => { card.setAttribute('draggable', 'true'); });
+      handle.addEventListener('mouseup', () => { card.removeAttribute('draggable'); });
+    }
+    card.addEventListener('dragstart', (e) => {
+      isDraggingPanel = true;
+      draggedCard = card;
+      card.classList.add('opacity-50', 'ring-2', 'ring-indigo-400/60');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/panel-id', card.getAttribute('data-panel-id') || '');
+      }
+    });
+    card.addEventListener('dragend', () => {
+      isDraggingPanel = false;
+      card.removeAttribute('draggable');
+      card.classList.remove('opacity-50', 'ring-2', 'ring-indigo-400/60');
+      el.sectionCommand.querySelectorAll('.left-panel-card').forEach((c) => c.classList.remove('border-indigo-400'));
+      draggedCard = null;
+      localStorage.setItem('crewdeck_left_panel_order', JSON.stringify(getCurrentLeftPanelOrder()));
+    });
+    card.addEventListener('dragover', (e) => {
+      if (!draggedCard || draggedCard === card) return;
+      e.preventDefault();
+      card.classList.add('border-indigo-400');
+      const rect = card.getBoundingClientRect();
+      const after = e.clientY - rect.top > rect.height / 2;
+      if (after) {
+        card.after(draggedCard);
+      } else {
+        card.before(draggedCard);
+      }
+    });
+    card.addEventListener('dragleave', () => {
+      card.classList.remove('border-indigo-400');
+    });
+  });
+
+  if (el.btnSavePanelLayout) {
+    el.btnSavePanelLayout.addEventListener('click', () => {
+      localStorage.setItem('crewdeck_left_panel_order', JSON.stringify(getCurrentLeftPanelOrder()));
+      if (el.qaChatMessages && el.qaChatMessages.offsetHeight >= 84) {
+        localStorage.setItem('crewdeck_qa_height', String(el.qaChatMessages.offsetHeight));
+      }
+      showToast('현재 왼쪽 화면 배치와 크기가 저장되었습니다!', 'success');
+    });
+  }
+  if (el.btnResetPanelLayout) {
+    el.btnResetPanelLayout.addEventListener('click', () => {
+      localStorage.removeItem('crewdeck_left_panel_order');
+      localStorage.removeItem('crewdeck_qa_height');
+      applyLeftPanelOrder(DEFAULT_LEFT_PANEL_ORDER);
+      if (el.qaChatMessages) el.qaChatMessages.style.height = '135px';
+      showToast('기본 배치와 크기로 복원되었습니다.', 'info');
+    });
+  }
+}
+
+setupQaResizePersistence();
+setupLeftPanelDragAndDrop();
 
 // Bootstrap
 async function restoreCurrentSnapshotOrLatest() {
