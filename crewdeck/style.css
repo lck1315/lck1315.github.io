@@ -13,6 +13,17 @@ body {
 
 button {
   white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 input[type="checkbox"],
@@ -100,6 +111,57 @@ input[type="radio"] {
   textarea,
   select {
     font-size: 16px !important;
+  }
+}
+
+/* Native-App Style Mobile Optimization (Bottom-Sheet Modals, Table Scroll, Comfortable Spacing) */
+@media (max-width: 640px) {
+  body {
+    overscroll-behavior-y: none;
+  }
+
+  /* Turn modals into sleek bottom sheets on phones */
+  div[id^="modal-"].fixed.inset-0 {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  div[id^="modal-"].fixed.inset-0 > div {
+    max-width: 100% !important;
+    width: 100% !important;
+    max-height: 91dvh !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-top-left-radius: 1.15rem !important;
+    border-top-right-radius: 1.15rem !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  #tab-panel-report {
+    padding: 1rem !important;
+  }
+
+  .markdown-body {
+    font-size: 0.94rem !important;
+    line-height: 1.72 !important;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  .markdown-body h1 {
+    font-size: 1.28rem !important;
+  }
+
+  .markdown-body h2 {
+    font-size: 1.1rem !important;
+  }
+
+  .markdown-body table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+    font-size: 0.84rem !important;
   }
 }
 

@@ -642,9 +642,13 @@ function handleWsEvent(evt) {
       setRunningState(false);
       showPipelineBanner(`모든 프로젝트 완료 (총 ${evt.total_duration_sec}초 소요)`, false);
       state.finalReportMarkdown = evt.final_report || '';
-      renderFinalReport(state.finalReportMarkdown, evt.generated_artifacts || null);
+      renderFinalReport(state.finalReportMarkdown, evt.generated_artifacts || evt.deliverables || null);
       loadHistoryList();
-      showToast('보고서와 요청하신 파일이 완성되었습니다!', 'success');
+      if (window.innerWidth < 1024) {
+        switchMobileSection('report');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      showToast('보고서가 완성되었습니다!', 'success');
       break;
 
     case 'pipeline_error':
@@ -1923,12 +1927,22 @@ el.btnDownloadPptx.addEventListener('click', () => {
     showToast('세션 ID가 있는 완료 보고서에서 PPTX 다운로드가 가능합니다.', 'info');
     return;
   }
+  if (window.__CREWDECK_STANDALONE_MODE && window.crewdeckDownloadServerless) {
+    window.crewdeckDownloadServerless(state.currentSessionId, 'html');
+    showToast('발표·인쇄용 보고서 파일 다운로드를 시작합니다!', 'success');
+    return;
+  }
   window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/pptx`);
   showToast('PowerPoint(.pptx) 파일 생성 및 다운로드를 시작합니다!', 'success');
 });
 el.btnDownloadDocx.addEventListener('click', () => {
   if (!state.currentSessionId) {
     showToast('세션 ID가 있는 완료 보고서에서 Word(.docx) 다운로드가 가능합니다.', 'info');
+    return;
+  }
+  if (window.__CREWDECK_STANDALONE_MODE && window.crewdeckDownloadServerless) {
+    window.crewdeckDownloadServerless(state.currentSessionId, 'docx');
+    showToast('Word 문서 다운로드를 시작합니다!', 'success');
     return;
   }
   window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/docx`);
@@ -1939,6 +1953,11 @@ el.btnDownloadXlsx.addEventListener('click', () => {
     showToast('세션 ID가 있는 완료 보고서에서 Excel(.xlsx) 다운로드가 가능합니다.', 'info');
     return;
   }
+  if (window.__CREWDECK_STANDALONE_MODE && window.crewdeckDownloadServerless) {
+    window.crewdeckDownloadServerless(state.currentSessionId, 'html');
+    showToast('보고서 표 문서 다운로드를 시작합니다!', 'success');
+    return;
+  }
   window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/xlsx`);
   showToast('Excel(.xlsx) 통합 워크북 생성 및 다운로드를 시작합니다!', 'success');
 });
@@ -1947,10 +1966,25 @@ el.btnDownloadHtml.addEventListener('click', () => {
     showToast('세션 ID가 있는 완료 보고서에서 HTML/PDF 문서 다운로드가 가능합니다.', 'info');
     return;
   }
+  if (window.__CREWDECK_STANDALONE_MODE && window.crewdeckDownloadServerless) {
+    window.crewdeckDownloadServerless(state.currentSessionId, 'html');
+    showToast('인쇄·PDF 저장용 HTML 보고서 다운로드를 시작합니다!', 'success');
+    return;
+  }
   window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/html`);
   showToast('인쇄·PDF 저장용 HTML 보고서 다운로드를 시작합니다!', 'success');
 });
 el.btnDownloadReport.addEventListener('click', () => {
+  if (state.finalReportMarkdown && window.__CREWDECK_STANDALONE_MODE) {
+    const blob = new Blob([state.finalReportMarkdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `CrewDeck_${state.currentSessionId || 'report'}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return;
+  }
   if (state.currentSessionId) {
     window.location.href = window.crewdeckApiUrl(`/api/history/${encodeURIComponent(state.currentSessionId)}/download`);
   } else if (state.finalReportMarkdown) {
@@ -3548,6 +3582,8 @@ function switchMobileSection(target) {
   el.sectionReportCol.classList.toggle('mobile-hidden-section', isCmd);
   if (el.mobTabCommand) el.mobTabCommand.classList.toggle('active', isCmd);
   if (el.mobTabReport) el.mobTabReport.classList.toggle('active', !isCmd);
+  const readyDot = document.getElementById('mob-report-ready-dot');
+  if (!isCmd && readyDot) readyDot.classList.add('hidden');
 }
 
 if (el.mobTabCommand) el.mobTabCommand.addEventListener('click', () => switchMobileSection('command'));
