@@ -8,7 +8,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_083811" />
+  <link rel="stylesheet" href="./style.css?v=20261129_130534" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -49,8 +49,7 @@
   </script>
 </head>
 
-<body
-  class="bg-obsidian text-white min-h-screen flex flex-col antialiased selection:bg-white selection:text-black">
+<body class="bg-obsidian text-white min-h-screen flex flex-col antialiased selection:bg-white selection:text-black">
 
   <!-- Crisp High-Contrast Monochrome Top Bar -->
   <header
@@ -93,7 +92,8 @@
       <button id="btn-open-history" type="button"
         class="px-2.5 py-1 rounded-md text-xs font-medium text-zinc-100 bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 transition flex items-center gap-1.5 cursor-pointer">
         <span>기록</span>
-        <span id="history-count-badge" class="px-1.5 rounded bg-zinc-950 text-white border border-zinc-700 text-[10px] font-mono">0</span>
+        <span id="history-count-badge"
+          class="px-1.5 rounded bg-zinc-950 text-white border border-zinc-700 text-[10px] font-mono">0</span>
       </button>
 
       <button id="btn-open-autopilot" type="button" title="자동화 스케줄 및 대기열"
@@ -193,13 +193,17 @@
         <!-- Crisp Templates -->
         <div class="flex flex-wrap gap-1.5">
           <button type="button" data-quick-prompt="이번 주 핵심 성과, 이슈, 다음 주 실행 계획을 포함한 주간 임원 보고서를 작성해 줘."
-            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">주간 보고서</button>
+            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">주간
+            보고서</button>
           <button type="button" data-quick-prompt="주제에 맞는 8장 분량의 핵심 프레젠테이션 PPT 슬라이드 구성안과 발표 대본을 작성해 줘."
-            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">PPT 기획안</button>
+            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">PPT
+            기획안</button>
           <button type="button" data-quick-prompt="신규 AI 서비스 아이템의 시장성, 수익 모델, MVP 개발 로드맵, 리스크 분석을 작성해 줘."
-            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">신사업 기획</button>
+            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">신사업
+            기획</button>
           <button type="button" data-quick-prompt="주요 경쟁사 3곳의 장단점 비교표, 차별화 전략, 당장 실행할 마케팅 액션을 도출해 줘."
-            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">경쟁사 분석</button>
+            class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 transition cursor-pointer">경쟁사
+            분석</button>
         </div>
 
         <textarea id="ceo-instruction" rows="3" placeholder="지시할 업무 내용을 입력하세요 (파일 드래그 첨부 가능)"
@@ -1490,18 +1494,22 @@
       </div>
 
       <!-- Upgrade Chat Messages -->
-      <div id="upgrade-chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3 min-h-[250px] max-h-[420px] bg-[#070709]">
+      <div id="upgrade-chat-messages"
+        class="flex-1 overflow-y-auto p-4 flex flex-col gap-3 min-h-[250px] max-h-[420px] bg-[#070709]">
         <!-- Rendered dynamically -->
       </div>
 
       <!-- Quick Upgrade Suggestions -->
       <div class="px-3.5 pt-2.5 pb-1 flex flex-wrap items-center gap-1.5 border-t border-zinc-800 bg-[#0d0d10]">
         <button type="button" data-upgrade-prompt="보고서 본문 글씨 크기와 줄간격을 조금 더 시원하고 읽기 편하게 키워줘"
-          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">보고서 가독성 개선</button>
+          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">보고서
+          가독성 개선</button>
         <button type="button" data-upgrade-prompt="업무 지시창 빠른 템플릿 버튼에 '시장 가격 비교' 버튼을 하나 더 추가해줘"
-          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">템플릿 버튼 추가</button>
+          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">템플릿
+          버튼 추가</button>
         <button type="button" data-upgrade-prompt="모바일 화면에서 버튼 간격과 여백이 더 누르기 편하도록 다듬어줘"
-          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">모바일 화면 최적화</button>
+          class="text-[11px] px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 cursor-pointer transition">모바일
+          화면 최적화</button>
       </div>
 
       <!-- Upgrade Chat Input -->
@@ -1521,8 +1529,8 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="./firebase_gate.js?v=20261129_083811"></script>
-  <script src="./app.js?v=20261129_083811"></script>
+  <script src="./firebase_gate.js?v=20261129_130534"></script>
+  <script src="./app.js?v=20261129_130534"></script>
 </body>
 
 </html>

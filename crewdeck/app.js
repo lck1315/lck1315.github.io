@@ -28,6 +28,27 @@
 
 const CLIENT_ID = `cli_${Math.random().toString(36).slice(2, 10)}`;
 
+async function refreshRemoteTunnelUrlIfNeeded() {
+  if (!window.__CREWDECK_WAIT_FOR_FIREBASE_AUTH) return false;
+  try {
+    const regRes = await fetch(
+      `https://raw.githubusercontent.com/lck1315/lck1315.github.io/main/crewdeck/tunnel.json?t=${Date.now()}`,
+      { cache: 'no-store' }
+    );
+    if (!regRes.ok) return false;
+    const regData = await regRes.json();
+    const nextUrl = String((regData && regData.url) || '').trim().replace(/\/+$/, '');
+    if (nextUrl && nextUrl !== window.getCrewDeckBaseUrl()) {
+      window.__CREWDECK_BACKEND_URL = nextUrl;
+      localStorage.setItem('crewdeck_backend_url', nextUrl);
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
 const state = {
   staff: [],
   agyModels: [],
@@ -453,7 +474,13 @@ async function checkHealth() {
     setRunningState(Boolean(data.pipeline_running));
   } catch {
     el.cliDot.className = 'w-2 h-2 rounded-full bg-rose-500';
-    el.cliText.textContent = '서버 연결 오류';
+    el.cliText.textContent = '재연결 확인 중...';
+    const switched = await refreshRemoteTunnelUrlIfNeeded();
+    if (switched) {
+      setTimeout(() => {
+        Promise.all([checkHealth(), loadDepartments(), loadStaff(), loadHistoryList()]);
+      }, 300);
+    }
   }
 }
 
@@ -474,7 +501,7 @@ function connectWebSocket() {
   state.ws = ws;
 
   ws.onopen = () => {
-    el.wsDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+    el.wsDot.className = 'w-2 h-2 rounded-full bg-white';
     el.wsText.textContent = 'WS 연결됨';
   };
 
@@ -487,9 +514,11 @@ function connectWebSocket() {
     }
   };
 
-  ws.onclose = () => {
-    el.wsDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+  ws.onclose = async () => {
+    el.wsDot.className = 'w-2 h-2 rounded-full bg-zinc-600';
     el.wsText.textContent = '재연결 중...';
+    const switched = await refreshRemoteTunnelUrlIfNeeded();
+    if (switched) checkHealth();
     clearTimeout(state.wsReconnectTimer);
     state.wsReconnectTimer = setTimeout(connectWebSocket, 2500);
   };
