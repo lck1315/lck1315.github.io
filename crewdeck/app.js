@@ -56,6 +56,7 @@ const state = {
   globalConfig: { engine: 'agy', agy_model: 'gemini-4-neon-medium', ollama_model: 'gemma4:latest', gemini_model: '' },
   officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, partial_output, error, used_engine, used_model }
   currentSessionId: null,
+  lastProjectInstruction: '',
   finalReportMarkdown: '',
   isRunning: false,
   logs: [],
@@ -1313,24 +1314,27 @@ function updateProjectModeUI() {
   }
   if (el.runBtnLabel) {
     el.runBtnLabel.textContent = state.isRunning
-      ? `진행 중 (${activeCount}명)...`
+      ? `추가 지시 재소집 (${activeCount}명)`
       : hasActive
         ? `추가 지시 실행 (${activeCount}명)`
         : `업무 실행 (${activeCount}명)`;
   }
   if (loRun) {
-    loRun.textContent = hasActive ? '추가 실행' : '지시 실행';
+    loRun.textContent = state.isRunning ? '재소집' : hasActive ? '추가 실행' : '지시 실행';
   }
   if (loInput) {
-    loInput.placeholder = hasActive
-      ? '현재 프로젝트에 추가 지시 입력...'
-      : '오피스에서 바로 새 업무 지시하기...';
+    loInput.placeholder = state.isRunning
+      ? '실행 중 추가 지시 입력 (회의 재소집)...'
+      : hasActive
+        ? '현재 프로젝트에 추가 지시 입력...'
+        : '오피스에서 바로 새 업무 지시하기...';
   }
 }
 
 function setRunningState(running) {
   state.isRunning = running;
-  el.btnRunProject.disabled = running;
+  // Keep run button enabled so CEO can submit additional instructions to reconvene the meeting anytime
+  el.btnRunProject.disabled = false;
   el.btnCancelProject.classList.toggle('hidden', !running);
   el.runBtnIcon.textContent = '';
   updateProjectModeUI();
@@ -1342,6 +1346,20 @@ function showPipelineBanner(text, spinning) {
   el.pipelineSpinner.style.display = spinning ? 'inline-block' : 'none';
 }
 
+function buildStaffProgressSummary() {
+  const lines = [];
+  for (const member of state.staff || []) {
+    if (!member.enabled) continue;
+    const st = state.officeStatus[member.id];
+    if (!st) continue;
+    const snippet = (st.output || st.partial_output || '').trim().replace(/\s+/g, ' ').slice(0, 320);
+    if (st.assigned_task || snippet) {
+      lines.push(`- ${member.name}(${member.role}, 상태:${st.status}): 과업="${st.assigned_task || ''}" | 진행내용="${snippet || '진행 중'}"`);
+    }
+  }
+  return lines.join('\n');
+}
+
 async function runProject() {
   const instruction = el.ceoInstruction.value.trim();
   if (!instruction) {
@@ -1350,13 +1368,47 @@ async function runProject() {
     return;
   }
 
+  const wasRunning = Boolean(state.isRunning);
+  const isContinuation = wasRunning || Boolean(state.currentSessionId);
+  const prevInstruction = state.lastProjectInstruction || '';
+  state.lastProjectInstruction = isContinuation && prevInstruction
+    ? `${prevInstruction}\n+ ${instruction}`
+    : instruction;
+
   let effectiveInstruction = instruction;
-  if (state.currentSessionId && state.finalReportMarkdown) {
-    const prevSummary = state.finalReportMarkdown.slice(0, 1800).trim();
-    effectiveInstruction = `[현재 진행 프로젝트(${state.currentSessionId}) 이어서 추가 지시]\n이전 결과 요약:\n${prevSummary}\n\n[CEO 추가 지시]\n${instruction}`;
+  if (isContinuation) {
+    const progressText = buildStaffProgressSummary()
+      || (state.finalReportMarkdown ? state.finalReportMarkdown.slice(0, 1400).trim() : '');
+    effectiveInstruction = `[회의 재소집 · 추가 지시 반영]
+- 기존 누적 CEO 지시:
+${prevInstruction || '(이전 지시 이어서 진행)'}
+- 현재까지 팀원 진행/완료 현황:
+${progressText || '(초기 배정 단계)'}
+
+[이번 CEO 추가 지시]
+${instruction}
+
+[팀장 및 팀원 판단 규칙]
+1. 팀장은 위 기존 지시와 이번 추가 지시를 통합해 회의를 다시 소집하고, 각 팀원에게 역할을 다시 분배하세요.
+2. 각 팀원은 자신의 기존 진행/완료 내용과 추가 지시를 비교하여, 방향이 달라졌거나 다시 해야 하는 부분은 새로 다시 진행하고, 기존 진행과 같거나 이어서 발전시킬 수 있는 부분은 기존 내용에 이어서 보완·확장하세요.`;
   }
 
+  // Clear input immediately so voice/text can continue accumulating new instructions
+  el.ceoInstruction.value = '';
+  el.ceoInstruction.dataset.restoredDraft = '';
+  const loInput = document.getElementById('lo-instruction-input');
+  if (loInput) loInput.value = '';
+  if (typeof broadcastInstructionDraft === 'function') broadcastInstructionDraft('');
+
   setRunningState(true);
+  if (isContinuation) {
+    showToast(
+      wasRunning
+        ? '추가 지시 접수! 팀장 회의를 다시 소집해 팀원들에게 재분배합니다.'
+        : '추가 지시를 반영해 회의를 재소집합니다!',
+      'info',
+    );
+  }
   try {
     const res = await fetch('/api/projects/run', {
       method: 'POST',
@@ -1364,7 +1416,8 @@ async function runProject() {
       body: JSON.stringify({
         ceo_instruction: effectiveInstruction,
         attachments: state.attachedFiles,
-        meeting_mode: Boolean(el.chkMeetingMode && el.chkMeetingMode.checked),
+        meeting_mode: Boolean((el.chkMeetingMode && el.chkMeetingMode.checked) || isContinuation),
+        interrupt_and_replan: wasRunning,
       }),
     });
     const data = await res.json();
@@ -1877,6 +1930,7 @@ function completeCurrentProject(fromVoice = false) {
     return false;
   }
   state.currentSessionId = null;
+  state.lastProjectInstruction = '';
   state.finalReportMarkdown = '';
   el.sessionMetaPill.classList.add('hidden');
   el.pipelineBanner.classList.add('hidden');
@@ -4231,11 +4285,11 @@ async function restoreCurrentSnapshotOrLatest() {
       return;
     }
 
-    // 1.5. Voice Project Complete / Close ("프로젝트 완료", "프로젝트 종료", "작업 완료")
+    // 1.5. Voice Project Complete / Close ("프로젝트 완료", "프로젝트 종료", "작업 완료") — keep mic open until explicit off
     const completeRegex = /(?:^|\s)(프로젝트\s*완료해줘|프로젝트\s*완료해|프로젝트\s*완료|프로젝트\s*종료해줘|프로젝트\s*종료해|프로젝트\s*종료|프로젝트\s*끝내줘|프로젝트\s*끝내|프로젝트\s*끝|작업\s*완료해|작업\s*완료|작업\s*종료)$/;
     if (completeRegex.test(normalized)) {
       accumulatedChunks = [];
-      stopVoiceListening(true);
+      updateVoiceUI();
       completeCurrentProject(true);
       return;
     }
@@ -4271,23 +4325,22 @@ async function restoreCurrentSnapshotOrLatest() {
       return;
     }
 
-    // 5. Voice Execute Trigger ("... 실행해", "... 업무 시작", "실행")
+    // 5. Voice Execute Trigger ("... 실행해", "... 업무 시작", "실행") — keep mic OPEN until user turns it off!
     const execRegex = /(?:^|\s)(지금\s*실행해줘|지금\s*실행해|바로\s*실행해줘|바로\s*실행해|바로\s*진행해줘|바로\s*진행해|업무\s*시작해줘|업무\s*시작해|업무\s*시작|실행해\s*줘|실행해줘|실행해|시작해\s*줘|시작해줘|시작해|진행해\s*줘|진행해줘|진행해|실행)$/;
     if (execRegex.test(normalized)) {
       const remainder = normalized.replace(execRegex, '').trim();
       if (remainder) {
         appendSpokenText(remainder);
       }
-      stopVoiceListening(true);
       const finalInstruction = (el.ceoInstruction.value || '').trim();
       if (!finalInstruction) {
         showToast('실행할 지시 내용이 비어 있습니다. 먼저 내용을 말씀해 주세요.', 'error');
         return;
       }
-      showToast('음성 명령 확인! 누적된 지시를 한 번에 실행합니다.', 'success');
-      if (el.btnRunProject && !el.btnRunProject.disabled) {
-        el.btnRunProject.click();
-      }
+      accumulatedChunks = [];
+      updateVoiceUI();
+      showToast('음성 명령 실행! 마이크는 계속 열려 있어 추가 지시가 가능합니다.', 'success');
+      runProject();
       return;
     }
 
