@@ -56,6 +56,7 @@ const state = {
   globalConfig: { engine: 'agy', agy_model: 'gemini-4-neon-medium', ollama_model: 'gemma4:latest', gemini_model: '' },
   officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, partial_output, error, used_engine, used_model }
   currentSessionId: null,
+  projectRound: 0,
   lastProjectInstruction: '',
   lastAssignments: [],
   lastPlanSummary: '',
@@ -533,17 +534,41 @@ function connectWebSocket() {
 
 function handleWsEvent(evt) {
   switch (evt.type) {
-    case 'pipeline_started':
+    case 'pipeline_started': {
+      const isContinuingProject = Boolean(state.finalReportMarkdown) || state.projectRound > 1;
       state.currentSessionId = evt.session_id;
       el.currentSessionId.textContent = evt.session_id;
       el.sessionMetaPill.classList.remove('hidden');
-      if (evt.ceo_instruction && el.ceoInstruction && el.ceoInstruction.value !== evt.ceo_instruction) {
-        el.ceoInstruction.value = evt.ceo_instruction;
+      const incomingInstr = String(evt.ceo_instruction || '');
+      if (
+        incomingInstr &&
+        !incomingInstr.startsWith('[회의 재소집') &&
+        el.ceoInstruction &&
+        document.activeElement !== el.ceoInstruction &&
+        !el.ceoInstruction.value.trim()
+      ) {
+        // Keep user's live input box clean when voice/continuation is active
       }
       setRunningState(true);
-      resetOfficeForNewRun();
-      showPipelineBanner(`[${state.activeTeamName || '선택된 팀'}] 업무 지시를 분석하고 있습니다...`, true);
+      if (isContinuingProject) {
+        // Keep previous report & staff outputs visible on screen while improving/adding!
+        state.staff.forEach((s) => {
+          const prev = state.officeStatus[s.id] || {};
+          state.officeStatus[s.id] = {
+            ...prev,
+            status: 'idle',
+            partial_output: '',
+            error: '',
+          };
+        });
+        renderVirtualOffice();
+        showPipelineBanner(`[${state.activeTeamName || '선택된 팀'}] 기존 내용을 유지한 채 추가 지시를 반영해 회의를 재소집 중입니다...`, true);
+      } else {
+        resetOfficeForNewRun();
+        showPipelineBanner(`[${state.activeTeamName || '선택된 팀'}] 업무 지시를 분석하고 있습니다...`, true);
+      }
       break;
+    }
 
     case 'instruction_sync':
       if (evt.client_id !== CLIENT_ID && el.ceoInstruction && typeof evt.instruction === 'string') {
@@ -649,8 +674,8 @@ function handleWsEvent(evt) {
 
     case 'pipeline_completed':
       setRunningState(false);
-      showPipelineBanner(`1차 작업 완료 (총 ${evt.total_duration_sec}초) — 추가 지시를 이어가거나 '프로젝트 완료'를 누르세요`, false);
-      state.finalReportMarkdown = evt.final_report || '';
+      showPipelineBanner(`${state.projectRound || 1}차 작업 완료 (총 ${evt.total_duration_sec}초) — 계속 추가 지시하거나 '프로젝트 완료'를 누르세요`, false);
+      state.finalReportMarkdown = evt.final_report || state.finalReportMarkdown || '';
       renderFinalReport(state.finalReportMarkdown, evt.generated_artifacts || evt.deliverables || null);
       loadHistoryList();
       if (el.ceoInstruction && document.activeElement !== el.ceoInstruction) {
@@ -1373,7 +1398,8 @@ async function runProject() {
   }
 
   const wasRunning = Boolean(state.isRunning);
-  const isContinuation = wasRunning || Boolean(state.currentSessionId);
+  const isContinuation = wasRunning || Boolean(state.currentSessionId) || Boolean(state.finalReportMarkdown);
+  state.projectRound = isContinuation ? (state.projectRound || 1) + 1 : 1;
   const prevInstruction = state.lastProjectInstruction || '';
   state.lastProjectInstruction = isContinuation && prevInstruction
     ? `${prevInstruction}\n+ ${instruction}`
@@ -1381,20 +1407,19 @@ async function runProject() {
 
   let effectiveInstruction = instruction;
   if (isContinuation) {
-    const progressText = buildStaffProgressSummary()
-      || (state.finalReportMarkdown ? state.finalReportMarkdown.slice(0, 1400).trim() : '');
-    effectiveInstruction = `[회의 재소집 · 추가 지시 반영]
+    const progressText = buildStaffProgressSummary();
+    const prevReportText = (state.finalReportMarkdown || '').slice(0, 4000).trim();
+    effectiveInstruction = `[회의 재소집 · ${state.projectRound}차 추가 지시 반영]
 - 기존 누적 CEO 지시:
 ${prevInstruction || '(이전 지시 이어서 진행)'}
-- 현재까지 팀원 진행/완료 현황:
-${progressText || '(초기 배정 단계)'}
-
+${prevReportText ? `- 기존 완성 보고서 (삭제 금지 · 아래 내용에 통합 개선):\n${prevReportText}\n` : ''}${progressText ? `- 현재까지 팀원 진행/완료 현황:\n${progressText}\n` : ''}
 [이번 CEO 추가 지시]
 ${instruction}
 
 [팀장 및 팀원 판단 규칙]
 1. 팀장은 위 기존 지시와 이번 추가 지시를 통합해 회의를 다시 소집하고, 각 팀원에게 역할을 다시 분배하세요.
-2. 각 팀원은 자신의 기존 진행/완료 내용과 추가 지시를 비교하여, 방향이 달라졌거나 다시 해야 하는 부분은 새로 다시 진행하고, 기존 진행과 같거나 이어서 발전시킬 수 있는 부분은 기존 내용에 이어서 보완·확장하세요.`;
+2. 각 팀원은 자신의 기존 진행/완료 내용과 추가 지시를 비교하여, 방향이 달라졌거나 다시 해야 하는 부분은 새로 다시 진행하고, 기존 진행과 같거나 이어서 발전시킬 수 있는 부분은 기존 내용에 이어서 보완·확장하세요.
+3. [기존 보고서 유지 및 통합 개선 필수]: 최종 보고서 작성 시 기존 보고서의 핵심 내용을 절대 삭제하지 말고, 기존 보고서에 이번 추가 지시 내용을 자연스럽게 통합·보완·개선한 완전한 최신 누적본을 작성하세요.`;
   }
 
   // Clear input immediately so voice/text can continue accumulating new instructions
@@ -1934,6 +1959,7 @@ function completeCurrentProject(fromVoice = false) {
     return false;
   }
   state.currentSessionId = null;
+  state.projectRound = 0;
   state.lastProjectInstruction = '';
   state.lastAssignments = [];
   state.lastPlanSummary = '';
