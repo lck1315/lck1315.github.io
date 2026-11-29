@@ -172,11 +172,12 @@
     history: readLS(LS_KEYS.history, []),
     memory: readLS(LS_KEYS.memory, { company_name: "", products_context: "", rules_and_tone: "" }),
     config: readLS(LS_KEYS.config, {
-      engine: "cloud_auto",
-      agy_model: "cloud-smart-auto",
+      engine: "agy",
+      agy_model: "gemini-4-neon-high",
+      agy_effort: "",
       gemini_api_key: "",
       gemini_model: "gemini-2.5-flash",
-      ollama_model: "",
+      ollama_model: "gemma4:latest",
       ollama_think: false,
     }),
     draftInstruction: localStorage.getItem(LS_KEYS.draft) || "",
@@ -827,21 +828,49 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
     }
 
     if (path === "/api/health") {
-      const hasKey = Boolean((store.config.gemini_api_key || "").trim());
+      if (!store.config.agy_model || store.config.agy_model === "cloud-smart-auto") {
+        store.config.agy_model = "gemini-4-neon-high";
+        store.config.engine = "agy";
+      }
       return jsonResponse({
         status: "ok",
         pipeline_running: store.running,
         cli: {
-          engine: "agy",
+          engine: store.config.engine || "agy",
           agy_available: true,
-          agy_model: hasKey ? `Gemini · ${store.config.gemini_model || "gemini-2.5-flash"}` : "웹 단독 클라우드",
-          agy_path: "cloud-serverless",
+          agy_model: store.config.agy_model || "gemini-4-neon-high",
+          agy_effort: store.config.agy_effort || "",
+          agy_path: "cloud-hybrid",
           authenticated: true,
           account: userEmail || "웹 단독 모드",
           agy_models: [
-            { id: "cloud-smart-auto", label: "클라우드 자동 최적화 (무서버)" },
-            { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-            { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+            { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+            { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)" },
+            { id: "gemini-4-neon-medium", label: "Gemini 4 Neon (Medium)" },
+            { id: "gemini-4-neon-low", label: "Gemini 4 Neon (Low)" },
+            { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)" },
+            { id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (XHigh)" },
+            { id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (Medium)" },
+            { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen (Low)" },
+            { id: "gemini-4-carbon-high", label: "Gemini 4 Carbon (High)" },
+            { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+            { id: "gemini-4-carbon-low", label: "Gemini 4 Carbon (Low)" },
+            { id: "gemini-4-argon-high", label: "Gemini 4 Argon (High)" },
+            { id: "gemini-4-argon-medium", label: "Gemini 4 Argon (Medium)" },
+            { id: "gemini-4-argon-low", label: "Gemini 4 Argon (Low)" },
+            { id: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+            { id: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
+            { id: "gemini-pro-orchestrator-argon", label: "Orchestrator (Argon)" },
+            { id: "gemini-3.8-flash-high", label: "Gemini 3.8 Flash (High)" },
+            { id: "gemini-3.8-flash-medium", label: "Gemini 3.8 Flash (Medium)" },
+            { id: "gemini-3.8-flash-low", label: "Gemini 3.8 Flash (Low)" },
+            { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 (High)" },
+            { id: "claude-opus-5-5-medium", label: "Claude Opus 5.5 (Medium)" },
+            { id: "claude-opus-5-5-low", label: "Claude Opus 5.5 (Low)" },
+            { id: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" },
+            { id: "claude-sonnet-5-5-medium", label: "Claude Sonnet 5.5 (Medium)" },
+            { id: "claude-sonnet-5-5-low", label: "Claude Sonnet 5.5 (Low)" },
+            { id: "gpt-oss-120b-medium", label: "GPT-OSS 120B (Medium)" },
           ],
           ollama_models: [],
         },
@@ -1173,12 +1202,25 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
     window.__CREWDECK_BACKEND_URL = "";
   };
 
-  window.fetch = function (input, init = {}) {
-    if (window.__CREWDECK_STANDALONE_MODE && typeof input === "string") {
-      const idx = input.indexOf("/api/");
-      if (idx === 0 || (idx > 0 && input.startsWith(window.location.origin))) {
-        const apiPath = input.slice(idx);
-        return handleServerlessFetch(apiPath, init);
+  window.fetch = async function (input, init = {}) {
+    if (typeof input === "string") {
+      const apiIdx = input.indexOf("/api/");
+      if (window.__CREWDECK_STANDALONE_MODE && (apiIdx === 0 || (apiIdx > 0 && input.startsWith(window.location.origin)))) {
+        return handleServerlessFetch(input.slice(apiIdx), init);
+      }
+      // Automatic live fallback: if Mac tunnel disconnects while app is open, switch seamlessly to Cloud Serverless!
+      if (!window.__CREWDECK_STANDALONE_MODE && apiIdx > 0 && input.includes(".trycloudflare.com/api/")) {
+        try {
+          const resp = await origFetch(input, init);
+          if (resp.status === 530 || resp.status === 502) {
+            window.enableCrewDeckStandaloneMode();
+            return handleServerlessFetch(input.slice(apiIdx), init);
+          }
+          return resp;
+        } catch {
+          window.enableCrewDeckStandaloneMode();
+          return handleServerlessFetch(input.slice(apiIdx), init);
+        }
       }
     }
     return origFetch(input, init);
