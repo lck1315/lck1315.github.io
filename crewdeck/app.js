@@ -648,6 +648,10 @@ function handleWsEvent(evt) {
       state.finalReportMarkdown = evt.final_report || '';
       renderFinalReport(state.finalReportMarkdown, evt.generated_artifacts || evt.deliverables || null);
       loadHistoryList();
+      if (el.ceoInstruction && document.activeElement !== el.ceoInstruction) {
+        el.ceoInstruction.value = '';
+        el.ceoInstruction.dataset.restoredDraft = '';
+      }
       if (window.innerWidth < 1024) {
         switchMobileSection('report');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3787,6 +3791,7 @@ async function restoreCurrentSnapshotOrLatest() {
     }
     if (typeof snap.draft_instruction === 'string' && snap.draft_instruction.trim() && !el.ceoInstruction.value.trim()) {
       el.ceoInstruction.value = snap.draft_instruction;
+      el.ceoInstruction.dataset.restoredDraft = '1';
     }
   } catch {
     // ignore
@@ -4199,7 +4204,7 @@ async function restoreCurrentSnapshotOrLatest() {
     appendSpokenText(text);
   }
 
-  function startVoiceListening() {
+  function startVoiceListening(clearExisting = false) {
     if (!SpeechRec) {
       showToast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. (Chrome·Safari 권장)', 'error');
       return;
@@ -4207,6 +4212,16 @@ async function restoreCurrentSnapshotOrLatest() {
     if (isVoiceListening) {
       stopVoiceListening();
       return;
+    }
+
+    if (clearExisting || (el.ceoInstruction && el.ceoInstruction.dataset.restoredDraft === '1')) {
+      if (el.ceoInstruction) {
+        el.ceoInstruction.value = '';
+        el.ceoInstruction.dataset.restoredDraft = '';
+      }
+      const loInput = document.getElementById('lo-instruction-input');
+      if (loInput) loInput.value = '';
+      if (typeof broadcastInstructionDraft === 'function') broadcastInstructionDraft('');
     }
 
     isVoiceListening = true;
@@ -4267,8 +4282,8 @@ async function restoreCurrentSnapshotOrLatest() {
     spawnRec();
   }
 
-  if (btnVoice) btnVoice.addEventListener('click', startVoiceListening);
-  if (btnLoVoice) btnLoVoice.addEventListener('click', startVoiceListening);
+  if (btnVoice) btnVoice.addEventListener('click', () => startVoiceListening(false));
+  if (btnLoVoice) btnLoVoice.addEventListener('click', () => startVoiceListening(true));
 })();
 
 (async function init() {

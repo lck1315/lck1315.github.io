@@ -226,6 +226,12 @@
       store.runtimeSnapshot.handoff_plan = payload;
     } else if (payload.type === "pipeline_completed" || payload.type === "pipeline_error") {
       store.runtimeSnapshot.running = false;
+      if (payload.type === "pipeline_completed") {
+        store.draftInstruction = "";
+        store.runtimeSnapshot.draft_instruction = "";
+        try { localStorage.removeItem(LS_KEYS.draft); } catch {}
+        saveCloudState("draft", { instruction: "" });
+      }
       if (payload.final_report) store.runtimeSnapshot.partial_report = payload.final_report;
     }
     const serialized = JSON.stringify(payload);
