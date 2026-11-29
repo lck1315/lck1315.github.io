@@ -57,6 +57,8 @@ const state = {
   officeStatus: {}, // role_id -> { status, assigned_task, started_at, duration_sec, output, partial_output, error, used_engine, used_model }
   currentSessionId: null,
   lastProjectInstruction: '',
+  lastAssignments: [],
+  lastPlanSummary: '',
   finalReportMarkdown: '',
   isRunning: false,
   logs: [],
@@ -585,6 +587,7 @@ function handleWsEvent(evt) {
       break;
 
     case 'tasks_assigned':
+      state.lastAssignments = evt.assignments || [];
       (evt.assignments || []).forEach((a) => {
         const cur = state.officeStatus[a.role] || {};
         state.officeStatus[a.role] = { ...cur, assigned_task: a.task };
@@ -593,6 +596,7 @@ function handleWsEvent(evt) {
       break;
 
     case 'handoff_plan':
+      state.lastPlanSummary = evt.manager_review || evt.project_summary || state.lastPlanSummary;
       renderHandoffPlan(evt);
       break;
 
@@ -1931,6 +1935,8 @@ function completeCurrentProject(fromVoice = false) {
   }
   state.currentSessionId = null;
   state.lastProjectInstruction = '';
+  state.lastAssignments = [];
+  state.lastPlanSummary = '';
   state.finalReportMarkdown = '';
   el.sessionMetaPill.classList.add('hidden');
   el.pipelineBanner.classList.add('hidden');
@@ -4230,7 +4236,8 @@ async function restoreCurrentSnapshotOrLatest() {
     }
     const loInput = document.getElementById('lo-instruction-input');
     if (loInput && !document.getElementById('modal-live-office').classList.contains('hidden')) {
-      loInput.value = nextVal.replace(/\n+/g, ' ');
+      loInput.value = nextVal;
+      loInput.scrollTop = loInput.scrollHeight;
     }
     updateVoiceUI();
   }

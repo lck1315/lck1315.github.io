@@ -913,6 +913,43 @@
       if (metricActive) metricActive.textContent = `작업 ${workingCnt} · 대기 ${waitCnt} · 휴식 ${restCnt}`;
       if (metricFlow) metricFlow.textContent = lastHandoffPlan ? "선행→후속 연계 가동" : "필요 인원 자동 선별";
 
+      // Update "How AI Manager understood my command & distributed tasks" box
+      const understoodBox = document.getElementById("lo-understood-box");
+      const understoodRaw = document.getElementById("lo-understood-raw");
+      const understoodPlan = document.getElementById("lo-understood-plan");
+      const understoodStatus = document.getElementById("lo-understood-status");
+      const rawCmd = (appState.lastProjectInstruction || "").trim();
+      const assignedLines = [];
+      activeStaff.forEach((s) => {
+        const st = (appState.officeStatus || {})[s.id];
+        if (st && st.assigned_task) {
+          assignedLines.push(`• ${s.avatar || "🤖"} ${s.name}: ${st.assigned_task}`);
+        }
+      });
+      if (understoodBox && (rawCmd || assignedLines.length)) {
+        understoodBox.classList.remove("hidden");
+        if (understoodRaw) understoodRaw.textContent = rawCmd || "(최근 실행된 명령 기준)";
+        if (understoodStatus) {
+          understoodStatus.textContent = appState.isRunning
+            ? (assignedLines.length ? "역할 분배 완료 · 진행 중" : "명령 해석·회의 중...")
+            : "분석·실행 완료";
+        }
+        if (understoodPlan) {
+          const summaryParts = [];
+          if (appState.lastPlanSummary) {
+            summaryParts.push(`팀장 요약: ${appState.lastPlanSummary}`);
+          }
+          if (assignedLines.length) {
+            summaryParts.push(assignedLines.join("\n"));
+          } else if (appState.isRunning) {
+            summaryParts.push("AI 팀장이 명령을 분석해 팀원별 역할을 나누는 중입니다...");
+          }
+          understoodPlan.textContent = summaryParts.join("\n\n") || "명령을 접수했습니다.";
+        }
+      } else if (understoodBox) {
+        understoodBox.classList.add("hidden");
+      }
+
       if (lastHandoffPlan && Array.isArray(lastHandoffPlan.handoffs) && lastHandoffPlan.handoffs.length) {
         handoffBox.classList.remove("hidden");
         handoffList.innerHTML = lastHandoffPlan.handoffs
@@ -948,6 +985,56 @@
       if (memBadge) memBadge.textContent = statusLabelKr(st.status || "idle", st);
       if (memTask) memTask.textContent = st.assigned_task || st.message || "현재 할당된 개별 과업이 없습니다 (대기 중).";
       if (memModel) memModel.textContent = st.used_model ? `${st.used_engine || ""} · ${st.used_model}` : "기본 엔진";
+
+      // Update live thought & activity box for clicked team member
+      const memThought = document.getElementById("lo-member-thought");
+      const memElapsed = document.getElementById("lo-member-elapsed");
+      if (memElapsed) {
+        if (st.status === "working" || st.status === "thinking") {
+          const sec = st.started_at ? Math.max(1, Math.floor(Date.now() / 1000 - st.started_at)) : 0;
+          memElapsed.textContent = sec > 0 ? `진행 중 · ${sec}초 경과` : "진행 중...";
+        } else if (st.status === "done") {
+          memElapsed.textContent = `완료 (${st.duration_sec ?? 0}초)`;
+        } else if (st.status === "queued") {
+          memElapsed.textContent = "선행 작업 대기 중";
+        } else {
+          memElapsed.textContent = "대기 중";
+        }
+      }
+      if (memThought) {
+        const recentLogs = (appState.logs || [])
+          .filter((l) => {
+            const msg = typeof l === "string" ? l : (l.message || l.text || "");
+            const role = typeof l === "object" && l ? (l.role_id || l.source || "") : "";
+            return role === member.id || msg.includes(member.name) || msg.includes(member.id);
+          })
+          .slice(-3)
+          .map((l) => (typeof l === "string" ? l : (l.message || l.text || "")).trim())
+          .filter(Boolean);
+
+        const thoughtParts = [];
+        if (st.status === "working" || st.status === "thinking") {
+          thoughtParts.push(`🧠 "${member.name}"이(가) 맡은 과업을 분석하고 원고를 작성하고 있습니다.`);
+          if (st.message) thoughtParts.push(`• 현재 단계: ${st.message}`);
+          if (recentLogs.length) thoughtParts.push(`• 최근 활동:\n${recentLogs.map((x) => `  - ${x}`).join("\n")}`);
+          if (st.partial_output) {
+            const tail = st.partial_output.trim().slice(-240);
+            thoughtParts.push(`• 방금 작성 중인 내용:\n"${tail}${st.partial_output.length > 240 ? "..." : ""}"`);
+          }
+        } else if (st.status === "queued") {
+          thoughtParts.push("⏳ 1단계 선행 팀원의 자료를 기다리며 전달받을 내용을 준비하고 있습니다.");
+        } else if (st.status === "done") {
+          thoughtParts.push(`✅ "${member.name}"의 작업이 완료되었습니다. 아래 '실시간 작업 화면 · 작성 원고'에서 전체 결과를 확인하세요.`);
+          if (recentLogs.length) thoughtParts.push(`• 마무리 기록: ${recentLogs[recentLogs.length - 1]}`);
+        } else if (st.status === "error") {
+          thoughtParts.push(`⚠️ 작업 중 오류 발생: ${st.error || "알 수 없는 오류"}`);
+        } else if (st.status === "skipped") {
+          thoughtParts.push("☕ 이번 프로젝트에서는 불필요한 호출을 줄이기 위해 휴식 중입니다.");
+        } else {
+          thoughtParts.push("💬 새 명령이 들어오면 이곳에 현재 생각과 작업 진행 상황이 실시간으로 표시됩니다.");
+        }
+        memThought.textContent = thoughtParts.join("\n");
+      }
 
       const outBody = st.output || st.partial_output || (st.error ? `**오류:** ${st.error}` : "");
       renderMarkdownInto(
@@ -1215,7 +1302,7 @@
   if (instrInput) {
     instrInput.addEventListener("keydown", (e) => {
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === "Enter") {
+      if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         runFromOfficeBar();
       }

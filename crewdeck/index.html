@@ -12,7 +12,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_220742" />
+  <link rel="stylesheet" href="./style.css?v=20261129_221643" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -218,8 +218,8 @@
             분석</button>
         </div>
 
-        <textarea id="ceo-instruction" rows="3" placeholder="지시할 업무 내용을 입력하세요 (또는 🎤 음성으로 여러 번 말한 뒤 '실행해'라고 말하세요)"
-          class="w-full rounded-lg bg-[#070709] border border-zinc-600 focus:border-white outline-none p-3 text-sm text-white placeholder-zinc-400 resize-y leading-relaxed"></textarea>
+        <textarea id="ceo-instruction" rows="5" placeholder="지시할 업무 내용을 입력하세요 (또는 🎤 음성으로 여러 번 말한 뒤 '실행해'라고 말하세요)"
+          class="w-full min-h-[124px] max-h-[300px] rounded-lg bg-[#070709] border border-zinc-600 focus:border-white outline-none p-3.5 text-sm text-white placeholder-zinc-400 resize-y leading-relaxed"></textarea>
 
         <!-- Continuous Multi-Turn Voice Command Live Bar -->
         <div id="voice-live-bar"
@@ -1592,25 +1592,27 @@
         </div>
 
         <button type="button" id="btn-close-live-office"
-          class="order-2 lg:order-3 px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 cursor-pointer shrink-0">
+          class="order-2 px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 cursor-pointer shrink-0">
           닫기 ✕
         </button>
 
-        <div class="order-3 lg:order-2 flex items-center gap-1.5 w-full lg:w-auto lg:flex-1 lg:max-w-md">
+        <div class="order-3 w-full flex items-stretch gap-2 pt-1.5 border-t border-zinc-800/80">
           <button type="button" id="btn-lo-voice" title="음성 누적 지시 ('실행해' 말하면 바로 시작)"
-            class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-xs cursor-pointer shrink-0">
+            class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-sm cursor-pointer shrink-0 flex items-center justify-center">
             🎤
           </button>
-          <input id="lo-instruction-input" type="text" placeholder="오피스에서 바로 새 업무 지시하기..."
-            class="flex-1 rounded-lg bg-[#050506] border border-zinc-600 focus:border-white px-3 py-1.5 text-xs text-white placeholder-zinc-400 outline-none" />
-          <button type="button" id="btn-lo-run"
-            class="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-black text-xs font-bold cursor-pointer shrink-0">
-            지시 실행
-          </button>
-          <button type="button" id="btn-lo-complete-project" title="현재 프로젝트 완료(종결)하고 새 명령 받기"
-            class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer shrink-0">
-            ✓ 완료
-          </button>
+          <textarea id="lo-instruction-input" rows="3" placeholder="오피스에서 바로 새 업무 지시하기... (여러 줄 입력 가능 · Shift+Enter 줄바꿈 / Enter 실행)"
+            class="flex-1 min-h-[72px] max-h-[180px] rounded-lg bg-[#050506] border border-zinc-600 focus:border-white px-3.5 py-2 text-sm text-white placeholder-zinc-400 outline-none resize-y leading-relaxed"></textarea>
+          <div class="flex flex-col gap-1.5 shrink-0">
+            <button type="button" id="btn-lo-run"
+              class="flex-1 px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-black text-xs font-bold cursor-pointer shrink-0">
+              지시 실행
+            </button>
+            <button type="button" id="btn-lo-complete-project" title="현재 프로젝트 완료(종결)하고 새 명령 받기"
+              class="hidden px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer shrink-0">
+              ✓ 프로젝트 완료
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1649,7 +1651,22 @@
 
           <!-- Pane A: Comprehensive Overview & Final Report -->
           <div id="lo-overview-pane" class="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4">
-            <div id="lo-summary-cards" class="grid grid-cols-3 gap-2.5">
+            <div id="lo-understood-box" class="hidden shrink-0 rounded-xl bg-[#161822] border border-indigo-400/35 p-3.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-indigo-200">🧠 내 명령 접수 · AI 팀장 이해 및 분배</span>
+                <span id="lo-understood-status" class="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">분석 완료</span>
+              </div>
+              <div class="rounded-lg bg-black/40 border border-zinc-800 px-3 py-2">
+                <div class="text-[10px] font-mono text-zinc-400 mb-0.5">📌 내가 내린 명령</div>
+                <div id="lo-understood-raw" class="text-xs text-white whitespace-pre-wrap leading-relaxed"></div>
+              </div>
+              <div id="lo-understood-plan-wrap" class="flex flex-col gap-1">
+                <div class="text-[10px] font-mono text-zinc-400">🧭 팀장이 이해한 실행 계획 · 역할 분배</div>
+                <div id="lo-understood-plan" class="text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed"></div>
+              </div>
+            </div>
+
+            <div id="lo-summary-cards" class="shrink-0 grid grid-cols-3 gap-2.5">
               <div class="rounded-xl bg-[#18181f] border border-zinc-700 p-3">
                 <div class="text-[11px] text-zinc-400">현재 진행 단계</div>
                 <div id="lo-metric-stage" class="text-xs font-bold text-white mt-1 truncate">대기 중</div>
@@ -1704,6 +1721,14 @@
               <p id="lo-member-task" class="text-xs text-white leading-relaxed whitespace-pre-wrap">-</p>
             </div>
 
+            <div id="lo-member-thought-box" class="shrink-0 rounded-xl bg-[#161822] border border-sky-400/35 p-3.5 flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold text-sky-200">💭 지금 생각 중 · 실시간 진행 활동</span>
+                <span id="lo-member-elapsed" class="text-[10px] font-mono text-sky-300/90">대기 중</span>
+              </div>
+              <p id="lo-member-thought" class="text-xs text-zinc-200 leading-relaxed whitespace-pre-wrap">캐릭터를 클릭하면 현재 진행 중인 생각과 실시간 작업 내용을 바로 볼 수 있습니다.</p>
+            </div>
+
             <div class="shrink-0 rounded-xl bg-[#14141a] border border-zinc-700 p-4 flex flex-col gap-2 min-h-[240px]">
               <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
                 <span class="text-xs font-bold text-white">💻 실시간 작업 화면 · 작성 원고</span>
@@ -1725,10 +1750,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="./standalone_engine.js?v=20261129_220742"></script>
-  <script src="./firebase_gate.js?v=20261129_220742"></script>
-  <script src="./app.js?v=20261129_220742"></script>
-  <script src="./live_office.js?v=20261129_220742"></script>
+  <script src="./standalone_engine.js?v=20261129_221643"></script>
+  <script src="./firebase_gate.js?v=20261129_221643"></script>
+  <script src="./app.js?v=20261129_221643"></script>
+  <script src="./live_office.js?v=20261129_221643"></script>
 </body>
 
 </html>
