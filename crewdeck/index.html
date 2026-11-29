@@ -12,7 +12,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_213719" />
+  <link rel="stylesheet" href="./style.css?v=20261129_213905" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -1641,10 +1641,6 @@
               class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-black shrink-0 cursor-pointer transition">
               📊 종합 현황
             </button>
-            <button type="button" id="btn-lo-jump-qa"
-              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 shrink-0 cursor-pointer transition">
-              💬 추가 질문
-            </button>
             <span class="w-px h-4 bg-zinc-700 mx-0.5 shrink-0"></span>
             <div id="lo-char-strip" class="flex items-center gap-1.5">
               <!-- Populated dynamically with cute character chips -->
@@ -1680,25 +1676,6 @@
               </div>
               <div id="lo-overview-report" class="markdown-body text-xs leading-relaxed flex-1">
                 <p class="text-zinc-400">왼쪽 오피스에서 캐릭터를 클릭하면 개별 업무를 볼 수 있고, 이곳에서는 팀 전체의 종합 보고서를 실시간으로 확인합니다.</p>
-              </div>
-            </div>
-
-            <!-- Follow-up Q&A inside Live Office (Ask about report content without re-running team) -->
-            <div id="lo-qa-box" class="rounded-xl bg-[#14141a] border border-zinc-600 p-3.5 flex flex-col gap-2.5 shrink-0">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-white">💬 내용 추가 질문</span>
-                <button type="button" id="btn-lo-qa-clear" class="text-[11px] text-zinc-400 hover:text-white cursor-pointer">비우기</button>
-              </div>
-              <div id="lo-qa-messages" class="max-h-[160px] overflow-y-auto flex flex-col gap-2 text-xs">
-                <div class="text-[11px] text-zinc-400">위 보고서 내용 중 궁금한 점이나 보완 질문을 바로 물어보세요.</div>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <input id="lo-qa-input" type="text" placeholder="보고서 내용에 대해 추가 질문하기..."
-                  class="flex-1 rounded-lg bg-[#050506] border border-zinc-600 focus:border-white px-3 py-1.5 text-xs text-white placeholder-zinc-400 outline-none" />
-                <button type="button" id="btn-lo-qa-send"
-                  class="px-3.5 py-1.5 rounded-lg bg-zinc-200 hover:bg-white disabled:opacity-40 text-black text-xs font-bold cursor-pointer shrink-0">
-                  질문
-                </button>
               </div>
             </div>
           </div>
@@ -1748,10 +1725,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="./standalone_engine.js?v=20261129_213719"></script>
-  <script src="./firebase_gate.js?v=20261129_213719"></script>
-  <script src="./app.js?v=20261129_213719"></script>
-  <script src="./live_office.js?v=20261129_213719"></script>
+  <script src="./standalone_engine.js?v=20261129_213905"></script>
+  <script src="./firebase_gate.js?v=20261129_213905"></script>
+  <script src="./app.js?v=20261129_213905"></script>
+  <script src="./live_office.js?v=20261129_213905"></script>
 </body>
 
 </html>
