@@ -966,11 +966,100 @@
     clearInterval(uiSyncTimer);
   }
 
+  window.__openCrewDeckLiveOffice = openLiveOffice;
   if (btnOpenTop) btnOpenTop.addEventListener("click", openLiveOffice);
   if (btnOpenInline) btnOpenInline.addEventListener("click", openLiveOffice);
   if (btnClose) btnClose.addEventListener("click", closeLiveOffice);
   if (btnOverviewTab) btnOverviewTab.addEventListener("click", () => selectActor(null));
   if (btnBackOverview) btnBackOverview.addEventListener("click", () => selectActor(null));
+
+  // Follow-up Q&A inside Live Office
+  const loQaMsgs = document.getElementById("lo-qa-messages");
+  const loQaInput = document.getElementById("lo-qa-input");
+  const btnLoQaSend = document.getElementById("btn-lo-qa-send");
+  const btnLoQaClear = document.getElementById("btn-lo-qa-clear");
+  let loQaHistory = [];
+
+  function renderLoQa() {
+    if (!loQaMsgs) return;
+    loQaMsgs.innerHTML = "";
+    if (!loQaHistory.length) {
+      loQaMsgs.innerHTML = '<div class="text-[11px] text-zinc-400">위 보고서 내용 중 궁금한 점이나 보완 질문을 바로 물어보세요.</div>';
+      return;
+    }
+    loQaHistory.forEach((m) => {
+      const isUser = m.role === "user";
+      const wrap = document.createElement("div");
+      wrap.className = `flex flex-col ${isUser ? "items-end" : "items-start"}`;
+      const bubble = document.createElement("div");
+      bubble.className = isUser
+        ? "max-w-[85%] rounded-lg bg-white text-black font-medium px-2.5 py-1.5 text-xs whitespace-pre-wrap"
+        : "max-w-[92%] rounded-lg bg-[#1c1c24] border border-zinc-700 text-zinc-100 px-3 py-2 text-xs markdown-body";
+      if (isUser) {
+        bubble.textContent = m.content || "";
+      } else {
+        renderMarkdownInto(bubble, m.content || "", "");
+      }
+      wrap.appendChild(bubble);
+      loQaMsgs.appendChild(wrap);
+    });
+    loQaMsgs.scrollTop = loQaMsgs.scrollHeight;
+  }
+
+  async function sendLoQa() {
+    if (!loQaInput || !btnLoQaSend) return;
+    const q = (loQaInput.value || "").trim();
+    if (!q || btnLoQaSend.disabled) return;
+    const appState = getAppState();
+    const sid = appState.currentSessionId || "latest";
+    if (!appState.finalReportMarkdown && !appState.currentSessionId) {
+      loQaHistory.push({ role: "assistant", content: "먼저 상단 입력창에서 업무 지시를 실행해 보고서를 만들어 주세요." });
+      renderLoQa();
+      return;
+    }
+
+    loQaInput.value = "";
+    loQaHistory.push({ role: "user", content: q });
+    renderLoQa();
+    btnLoQaSend.disabled = true;
+    btnLoQaSend.textContent = "답변 중...";
+
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(sid)}/qa`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: q, history: loQaHistory.slice(-6) }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "질문 처리 실패");
+      loQaHistory.push({ role: "assistant", content: data.answer || "답변을 생성하지 못했습니다." });
+      renderLoQa();
+    } catch (err) {
+      loQaHistory.push({ role: "assistant", content: `오류: ${err.message}` });
+      renderLoQa();
+    } finally {
+      btnLoQaSend.disabled = false;
+      btnLoQaSend.textContent = "질문";
+      loQaInput.focus();
+    }
+  }
+
+  if (btnLoQaSend) btnLoQaSend.addEventListener("click", sendLoQa);
+  if (loQaInput) {
+    loQaInput.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        sendLoQa();
+      }
+    });
+  }
+  if (btnLoQaClear) {
+    btnLoQaClear.addEventListener("click", () => {
+      loQaHistory = [];
+      renderLoQa();
+    });
+  }
 
   window.addEventListener("resize", () => {
     if (isOpen) resizeCanvas();
@@ -1007,6 +1096,7 @@
     if (evt.type === "pipeline_started") {
       currentStageMsg = "팀장이 전체 회의를 소집해 업무를 배분하고 있습니다...";
       lastHandoffPlan = null;
+      if (!isOpen) openLiveOffice();
     } else if (evt.type === "stage_change" && evt.message) {
       currentStageMsg = evt.message;
     } else if (evt.type === "handoff_plan") {

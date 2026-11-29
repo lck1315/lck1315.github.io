@@ -4277,10 +4277,12 @@ async function restoreCurrentSnapshotOrLatest() {
       await Promise.all([checkHealth(), loadDepartments(), loadStaff(), loadHistoryList(), loadAutopilot()]);
       await restoreCurrentSnapshotOrLatest();
       connectWebSocket();
+      if (typeof window.__openCrewDeckLiveOffice === 'function') window.__openCrewDeckLiveOffice();
     };
     return;
   }
   await Promise.all([checkHealth(), loadDepartments(), loadStaff(), loadHistoryList(), loadAutopilot()]);
   await restoreCurrentSnapshotOrLatest();
   connectWebSocket();
+  if (typeof window.__openCrewDeckLiveOffice === 'function') window.__openCrewDeckLiveOffice();
 })();
