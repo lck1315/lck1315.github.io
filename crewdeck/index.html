@@ -12,7 +12,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_205333" />
+  <link rel="stylesheet" href="./style.css?v=20261129_212752" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -95,9 +95,9 @@
         라이브 오피스
       </button>
 
-      <button id="btn-new-project" type="button"
+      <button id="btn-new-project" type="button" title="현재 프로젝트를 완료(종결)하고 새 명령을 시작합니다"
         class="px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium text-zinc-100 bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 transition cursor-pointer shrink-0">
-        + 새 작업
+        ✓ 프로젝트 완료
       </button>
 
       <button id="btn-open-history" type="button"
@@ -232,7 +232,7 @@
             <span id="voice-chunk-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-200 border border-zinc-600 shrink-0">0문장 누적</span>
           </div>
           <div id="voice-interim-text" class="text-[11px] text-zinc-300 truncate">말씀하시면 위에 계속 이어 붙습니다. 끝나면 "실행해"라고 말하세요.</div>
-          <div class="text-[10px] text-zinc-400 font-mono">명령어: "실행해" · "마지막 지워" · "전부 지워" · "마이크 꺼"</div>
+          <div class="text-[10px] text-zinc-400 font-mono">명령어: "실행해" · "프로젝트 완료" · "마지막 지워" · "전부 지워" · "마이크 꺼"</div>
         </div>
 
         <!-- Compact Action & Attachment Row -->
@@ -259,6 +259,10 @@
               <button id="btn-cancel-project" type="button" title="현재 작업 중지"
                 class="hidden py-2 px-3.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 font-semibold text-xs transition cursor-pointer shrink-0">
                 중지
+              </button>
+              <button id="btn-complete-project" type="button" title="현재 프로젝트를 완료(종결)하고 새로운 명령을 받습니다"
+                class="hidden py-2 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 font-semibold text-xs transition cursor-pointer shrink-0">
+                ✓ 프로젝트 완료
               </button>
               <button id="btn-run-project" type="button"
                 class="py-2 px-5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
@@ -1603,6 +1607,10 @@
             class="px-3 py-1.5 rounded-lg bg-white hover:bg-zinc-200 disabled:opacity-40 text-black text-xs font-bold cursor-pointer shrink-0">
             지시 실행
           </button>
+          <button type="button" id="btn-lo-complete-project" title="현재 프로젝트 완료(종결)하고 새 명령 받기"
+            class="hidden px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer shrink-0">
+            ✓ 완료
+          </button>
         </div>
       </div>
 
@@ -1740,10 +1748,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="./standalone_engine.js?v=20261129_205333"></script>
-  <script src="./firebase_gate.js?v=20261129_205333"></script>
-  <script src="./app.js?v=20261129_205333"></script>
-  <script src="./live_office.js?v=20261129_205333"></script>
+  <script src="./standalone_engine.js?v=20261129_212752"></script>
+  <script src="./firebase_gate.js?v=20261129_212752"></script>
+  <script src="./app.js?v=20261129_212752"></script>
+  <script src="./live_office.js?v=20261129_212752"></script>
 </body>
 
 </html>

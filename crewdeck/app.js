@@ -644,7 +644,7 @@ function handleWsEvent(evt) {
 
     case 'pipeline_completed':
       setRunningState(false);
-      showPipelineBanner(`모든 프로젝트 완료 (총 ${evt.total_duration_sec}초 소요)`, false);
+      showPipelineBanner(`1차 작업 완료 (총 ${evt.total_duration_sec}초) — 추가 지시를 이어가거나 '프로젝트 완료'를 누르세요`, false);
       state.finalReportMarkdown = evt.final_report || '';
       renderFinalReport(state.finalReportMarkdown, evt.generated_artifacts || evt.deliverables || null);
       loadHistoryList();
@@ -652,11 +652,12 @@ function handleWsEvent(evt) {
         el.ceoInstruction.value = '';
         el.ceoInstruction.dataset.restoredDraft = '';
       }
+      updateProjectModeUI();
       if (window.innerWidth < 1024) {
         switchMobileSection('report');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-      showToast('보고서가 완성되었습니다!', 'success');
+      showToast('보고서가 완성되었습니다! 계속 추가 지시하거나 "프로젝트 완료"로 종결하세요.', 'success');
       break;
 
     case 'pipeline_error':
@@ -1296,15 +1297,43 @@ function closeStaffOutputModal() {
 // ------------------------------------------------------------------
 // Pipeline Execution, Report & CLI Logs
 // ------------------------------------------------------------------
+function updateProjectModeUI() {
+  const hasActive = Boolean(state.currentSessionId);
+  const activeCount = state.staff.filter((s) => s.enabled).length || 4;
+  const btnCompleteMain = document.getElementById('btn-complete-project');
+  const btnCompleteLo = document.getElementById('btn-lo-complete-project');
+  const loInput = document.getElementById('lo-instruction-input');
+  const loRun = document.getElementById('btn-lo-run');
+
+  if (btnCompleteMain) {
+    btnCompleteMain.classList.toggle('hidden', !hasActive || state.isRunning);
+  }
+  if (btnCompleteLo) {
+    btnCompleteLo.classList.toggle('hidden', !hasActive || state.isRunning);
+  }
+  if (el.runBtnLabel) {
+    el.runBtnLabel.textContent = state.isRunning
+      ? `진행 중 (${activeCount}명)...`
+      : hasActive
+        ? `추가 지시 실행 (${activeCount}명)`
+        : `업무 실행 (${activeCount}명)`;
+  }
+  if (loRun) {
+    loRun.textContent = hasActive ? '추가 실행' : '지시 실행';
+  }
+  if (loInput) {
+    loInput.placeholder = hasActive
+      ? '현재 프로젝트에 추가 지시 입력...'
+      : '오피스에서 바로 새 업무 지시하기...';
+  }
+}
+
 function setRunningState(running) {
   state.isRunning = running;
   el.btnRunProject.disabled = running;
   el.btnCancelProject.classList.toggle('hidden', !running);
-  const activeCount = state.staff.filter((s) => s.enabled).length || 4;
   el.runBtnIcon.textContent = '';
-  el.runBtnLabel.textContent = running
-    ? `진행 중 (${activeCount}명)...`
-    : `업무 시작 (${activeCount}명)`;
+  updateProjectModeUI();
 }
 
 function showPipelineBanner(text, spinning) {
@@ -1321,13 +1350,19 @@ async function runProject() {
     return;
   }
 
+  let effectiveInstruction = instruction;
+  if (state.currentSessionId && state.finalReportMarkdown) {
+    const prevSummary = state.finalReportMarkdown.slice(0, 1800).trim();
+    effectiveInstruction = `[현재 진행 프로젝트(${state.currentSessionId}) 이어서 추가 지시]\n이전 결과 요약:\n${prevSummary}\n\n[CEO 추가 지시]\n${instruction}`;
+  }
+
   setRunningState(true);
   try {
     const res = await fetch('/api/projects/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ceo_instruction: instruction,
+        ceo_instruction: effectiveInstruction,
         attachments: state.attachedFiles,
         meeting_mode: Boolean(el.chkMeetingMode && el.chkMeetingMode.checked),
       }),
@@ -1365,6 +1400,7 @@ function renderFinalReport(markdownText, artifacts = null) {
   if (state.currentSessionId) {
     renderDeliverableCards(artifacts);
   }
+  updateProjectModeUI();
 }
 
 function renderDeliverableCards(artifacts = null) {
@@ -1835,19 +1871,37 @@ el.ceoInstruction.addEventListener('keydown', (e) => {
   }
 });
 
-el.btnNewProject.addEventListener('click', () => {
+function completeCurrentProject(fromVoice = false) {
   if (state.isRunning) {
-    showToast('현재 프로젝트가 실행 중입니다.', 'error');
-    return;
+    showToast('현재 프로젝트가 실행 중입니다. 완료 또는 중지 후 종결해 주세요.', 'error');
+    return false;
   }
   state.currentSessionId = null;
+  state.finalReportMarkdown = '';
   el.sessionMetaPill.classList.add('hidden');
   el.pipelineBanner.classList.add('hidden');
+  if (el.deliverableArtifactsBar) el.deliverableArtifactsBar.classList.add('hidden');
+  if (el.reportPolishBar) el.reportPolishBar.classList.add('hidden');
   el.ceoInstruction.value = '';
+  el.ceoInstruction.dataset.restoredDraft = '';
+  const loInput = document.getElementById('lo-instruction-input');
+  if (loInput) loInput.value = '';
   broadcastInstructionDraft('');
   resetOfficeForNewRun();
+  updateProjectModeUI();
   el.ceoInstruction.focus();
-});
+  showToast(
+    fromVoice
+      ? '음성 명령 확인! 프로젝트를 완료(종결)했습니다. 이제 새로운 명령을 말씀해 주세요.'
+      : '프로젝트를 완료(종결)했습니다! 이제 새로운 명령을 지시해 주세요.',
+    'success',
+  );
+  return true;
+}
+
+el.btnNewProject.addEventListener('click', () => completeCurrentProject(false));
+document.getElementById('btn-complete-project')?.addEventListener('click', () => completeCurrentProject(false));
+document.getElementById('btn-lo-complete-project')?.addEventListener('click', () => completeCurrentProject(false));
 
 let _instructionSyncTimer = null;
 function broadcastInstructionDraft(text) {
@@ -4146,6 +4200,15 @@ async function restoreCurrentSnapshotOrLatest() {
     if (/^(마이크\s*꺼|음성\s*종료|음성\s*꺼|그만\s*듣기)$/i.test(normalized)) {
       stopVoiceListening(true);
       showToast('음성 입력을 껐습니다.', 'info');
+      return;
+    }
+
+    // 1.5. Voice Project Complete / Close ("프로젝트 완료", "프로젝트 종료", "작업 완료")
+    const completeRegex = /(?:^|\s)(프로젝트\s*완료해줘|프로젝트\s*완료해|프로젝트\s*완료|프로젝트\s*종료해줘|프로젝트\s*종료해|프로젝트\s*종료|프로젝트\s*끝내줘|프로젝트\s*끝내|프로젝트\s*끝|작업\s*완료해|작업\s*완료|작업\s*종료)$/;
+    if (completeRegex.test(normalized)) {
+      accumulatedChunks = [];
+      stopVoiceListening(true);
+      completeCurrentProject(true);
       return;
     }
 
