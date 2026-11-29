@@ -68,6 +68,7 @@ const state = {
   slides: [],
   currentSlideIndex: 0,
 };
+window.__crewdeckState = state;
 
 const el = {
   accountBadge: document.getElementById('account-status-badge'),
@@ -509,6 +510,9 @@ function connectWebSocket() {
     try {
       const payload = JSON.parse(event.data);
       handleWsEvent(payload);
+      if (typeof window.__onCrewDeckWsEvent === 'function') {
+        try { window.__onCrewDeckWsEvent(payload); } catch {}
+      }
     } catch (err) {
       console.error('WS parse error:', err);
     }
