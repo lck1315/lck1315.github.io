@@ -120,13 +120,13 @@ input[type="radio"] {
     overscroll-behavior-y: none;
   }
 
-  /* Turn modals into sleek bottom sheets on phones */
-  div[id^="modal-"].fixed.inset-0 {
+  /* Turn modals into sleek bottom sheets on phones (except full-screen Live Office) */
+  div[id^="modal-"].fixed.inset-0:not(#modal-live-office) {
     align-items: flex-end !important;
     padding: 0 !important;
   }
 
-  div[id^="modal-"].fixed.inset-0 > div {
+  div[id^="modal-"].fixed.inset-0:not(#modal-live-office) > div {
     max-width: 100% !important;
     width: 100% !important;
     max-height: 91dvh !important;
@@ -135,6 +135,18 @@ input[type="radio"] {
     border-top-left-radius: 1.15rem !important;
     border-top-right-radius: 1.15rem !important;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  #modal-live-office {
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+
+  #modal-live-office > div {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border: none !important;
   }
 
   #tab-panel-report {

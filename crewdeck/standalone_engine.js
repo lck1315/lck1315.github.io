@@ -162,7 +162,7 @@
   function writeLS(key, val) {
     try {
       localStorage.setItem(key, JSON.stringify(val));
-    } catch {}
+    } catch { }
   }
 
   const store = {
@@ -233,7 +233,7 @@
       if (sock.readyState === 1 && typeof sock.onmessage === "function") {
         try {
           sock.onmessage({ data: serialized });
-        } catch {}
+        } catch { }
       }
     });
   }
@@ -253,7 +253,7 @@
     if (!ref) return;
     try {
       await ref.set({ ...data, _updatedAt: Date.now(), _client: window.__CD_CLIENT_ID || "" }, { merge: true });
-    } catch {}
+    } catch { }
   }
 
   window.__CD_CLIENT_ID = `web_${Math.random().toString(36).slice(2, 9)}`;
@@ -313,7 +313,7 @@
         store.history = cloudHist;
         writeLS(LS_KEYS.history, store.history);
       }
-    } catch {}
+    } catch { }
 
     // Live listeners for multi-device sync without any server
     const rRef = docRef("roster");
@@ -448,7 +448,7 @@
         return out;
       }
     );
-    _cloudChain = run.catch(() => {});
+    _cloudChain = run.catch(() => { });
     return run;
   }
 
@@ -797,7 +797,7 @@ ${staffCatalog}
       if (db && userEmail) {
         try {
           await db.collection("workspaces").doc(userEmail).collection("history").doc(sid).set(sessionRecord);
-        } catch {}
+        } catch { }
       }
 
       emitWs({
@@ -866,7 +866,7 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
     if (init.body && typeof init.body === "string") {
       try {
         body = JSON.parse(init.body);
-      } catch {}
+      } catch { }
     }
 
     if (path === "/api/health") {
@@ -1119,7 +1119,7 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
 
     if (path === "/api/projects/run" && method === "POST") {
       setTimeout(() => {
-        runServerlessOrchestration(body).catch(() => {});
+        runServerlessOrchestration(body).catch(() => { });
       }, 20);
       return jsonResponse({ status: "started" });
     }
@@ -1206,7 +1206,7 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
         if (db && userEmail) {
           try {
             await db.collection("workspaces").doc(userEmail).collection("history").doc(sid).delete();
-          } catch {}
+          } catch { }
         }
         return jsonResponse({ deleted: sid });
       }
@@ -1311,7 +1311,7 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
           localStorage.setItem(LS_KEYS.draft, store.draftInstruction);
           saveCloudState("draft", { instruction: store.draftInstruction });
         }
-      } catch {}
+      } catch { }
     }
     close() {
       this.readyState = 3;

@@ -68,8 +68,8 @@
   function resizeCanvas() {
     const rect = canvas.parentElement.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(280, Math.floor(rect.height));
+    const w = Math.max(300, Math.floor(rect.width));
+    const h = Math.max(175, Math.floor(rect.height));
     if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
       canvas.width = w * dpr;
       canvas.height = h * dpr;
@@ -82,6 +82,39 @@
     const appState = getAppState();
     const activeStaff = (appState.staff || []).filter((s) => s.enabled);
     const count = Math.max(1, activeStaff.length);
+    const isCompact = h < 310;
+
+    if (isCompact) {
+      // Compact 1/3 mobile stage: Manager at top-center, Meeting middle-center, Lounge left, Staff desks cleanly aligned
+      const managerDesk = { x: w * 0.5, y: 46 };
+      const meeting = { x: w * 0.56, y: Math.round(h * 0.43) };
+      const lounge = { x: 64, y: Math.round(h * 0.45) };
+
+      const cols = count <= 4 ? count : Math.min(4, Math.ceil(count / 2));
+      const rows = Math.ceil(count / cols);
+      const startY = rows > 1 ? Math.round(h * 0.61) : Math.round(h * 0.72);
+      const rowGap = rows > 1 ? Math.max(46, Math.round((h - startY - 34) / Math.max(1, rows - 0.5))) : 0;
+      const padX = Math.max(46, w * 0.11);
+      const usableW = Math.max(140, w - padX * 2);
+
+      const desks = activeStaff.map((s, idx) => {
+        const r = Math.floor(idx / cols);
+        const c = idx % cols;
+        const itemsInRow = r === rows - 1 ? count - r * cols : cols;
+        const colStep = itemsInRow > 1 ? usableW / (itemsInRow - 1) : 0;
+        const rowOffset = itemsInRow === 1 ? usableW * 0.5 : c * colStep;
+        return {
+          id: s.id,
+          name: s.name,
+          avatar: s.avatar || "🤖",
+          x: padX + rowOffset,
+          y: startY + r * rowGap,
+        };
+      });
+
+      layout = { w, h, managerDesk, meeting, lounge, desks, isCompact: true };
+      return;
+    }
 
     const managerDesk = { x: w * 0.5, y: Math.max(66, h * 0.13) };
     const meeting = { x: w * 0.5, y: Math.max(155, h * 0.31) };
@@ -110,7 +143,7 @@
       };
     });
 
-    layout = { w, h, managerDesk, meeting, lounge, desks };
+    layout = { w, h, managerDesk, meeting, lounge, desks, isCompact: false };
   }
 
   function syncActorsFromState() {
@@ -303,52 +336,59 @@
     drawPlant(w - 28, 42);
 
     // 2. Central Meeting Zone Rug & Conference Table
+    const compact = Boolean(layout.isCompact);
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(meeting.x, meeting.y + 4, 108, 42, 0, 0, Math.PI * 2);
+    ctx.ellipse(meeting.x, meeting.y + 3, compact ? 76 : 108, compact ? 26 : 42, 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(99, 102, 241, 0.06)";
     ctx.fill();
     ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
     ctx.stroke();
 
-    drawRoundedRect(meeting.x - 58, meeting.y - 16, 116, 32, 14);
+    const tw = compact ? 88 : 116;
+    const th = compact ? 24 : 32;
+    drawRoundedRect(meeting.x - tw / 2, meeting.y - th / 2, tw, th, 12);
     ctx.fillStyle = "#1e2230";
     ctx.fill();
     ctx.strokeStyle = "#3b4256";
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = "#94a3b8";
-    ctx.font = "600 9.5px -apple-system, sans-serif";
-    ctx.fillText("회의 · 협업 테이블", meeting.x, meeting.y + 3);
+    ctx.font = compact ? "600 8.5px -apple-system, sans-serif" : "600 9.5px -apple-system, sans-serif";
+    ctx.fillText("회의 · 협업", meeting.x, meeting.y + 3);
     ctx.restore();
 
-    // 3. Break & Coffee Lounge (Bottom-Left)
+    // 3. Break & Coffee Lounge
     ctx.save();
-    drawRoundedRect(lounge.x - 62, lounge.y - 36, 175, 68, 12);
+    const lw = compact ? 105 : 175;
+    const lh = compact ? 44 : 68;
+    drawRoundedRect(lounge.x - (compact ? 42 : 62), lounge.y - (compact ? 22 : 36), lw, lh, 10);
     ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
     ctx.fill();
     ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
     ctx.stroke();
 
     // Coffee counter + machine
-    drawRoundedRect(lounge.x - 52, lounge.y - 28, 42, 22, 5);
+    const cxOff = compact ? 36 : 52;
+    const cyOff = compact ? 16 : 28;
+    drawRoundedRect(lounge.x - cxOff, lounge.y - cyOff, compact ? 30 : 42, compact ? 18 : 22, 5);
     ctx.fillStyle = "#27272a";
     ctx.fill();
     ctx.fillStyle = "#e4e4e7";
-    ctx.font = "12px sans-serif";
-    ctx.fillText("☕", lounge.x - 31, lounge.y - 13);
+    ctx.font = compact ? "10px sans-serif" : "12px sans-serif";
+    ctx.fillText("☕", lounge.x - (compact ? 21 : 31), lounge.y - (compact ? 4 : 13));
 
     // Rising coffee steam animation
     const steamY = (nowSec * 14) % 14;
     ctx.fillStyle = `rgba(255,255,255,${0.35 - steamY / 42})`;
     ctx.beginPath();
-    ctx.arc(lounge.x - 31 + Math.sin(nowSec * 3) * 2, lounge.y - 30 - steamY, 2, 0, Math.PI * 2);
+    ctx.arc(lounge.x - (compact ? 21 : 31) + Math.sin(nowSec * 3) * 2, lounge.y - (compact ? 18 : 30) - steamY, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#71717a";
-    ctx.font = "600 9px -apple-system, sans-serif";
+    ctx.font = compact ? "600 8px -apple-system, sans-serif" : "600 9px -apple-system, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("휴게 라운지", lounge.x - 2, lounge.y - 15);
+    ctx.fillText("라운지", lounge.x - (compact ? 2 : 2), lounge.y - (compact ? 5 : 15));
     ctx.restore();
 
     // 4. Manager Desk
