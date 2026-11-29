@@ -13,6 +13,8 @@
   const charStrip = document.getElementById("lo-char-strip");
   const teamBadge = document.getElementById("lo-team-badge");
   const teamSelect = document.getElementById("lo-team-select");
+  const modelPill = document.getElementById("lo-model-pill");
+  const canvasProgress = document.getElementById("lo-canvas-progress");
   const btnJumpQa = document.getElementById("btn-lo-jump-qa");
   const stageTextEl = document.getElementById("lo-stage-text");
   const instrInput = document.getElementById("lo-instruction-input");
@@ -148,6 +150,20 @@
     layout = { w, h, managerDesk, meeting, lounge, desks, isCompact: false };
   }
 
+  function getActorModelLabel(member, st = null) {
+    const appState = getAppState();
+    const cfg = appState.globalConfig || {};
+    const mainCliText = (document.getElementById("cli-status-text")?.textContent || "").trim();
+    const rawModel =
+      (st && st.used_model) ||
+      (member && member.model_override) ||
+      cfg.agy_model ||
+      mainCliText ||
+      "neon";
+    const clean = String(rawModel).replace(/^gemini-4-/, "").replace(/^gemini-/, "");
+    return clean.length > 14 ? clean.slice(0, 13) + "…" : clean;
+  }
+
   function syncActorsFromState() {
     const appState = getAppState();
     const activeStaff = (appState.staff || []).filter((s) => s.enabled);
@@ -159,6 +175,7 @@
         isManager: true,
         name: "총괄 팀장",
         avatar: "👑",
+        modelTag: getActorModelLabel(null, null),
         x: layout.managerDesk.x,
         y: layout.managerDesk.y + 18,
         tx: layout.managerDesk.x,
@@ -172,6 +189,7 @@
       });
     }
     const mgr = actors.get("__manager__");
+    mgr.modelTag = getActorModelLabel(null, null);
     if (appState.isRunning) {
       const stg = currentStageMsg || "";
       if (stg.includes("배정") || stg.includes("설계") || stg.includes("검수")) {
@@ -230,6 +248,7 @@
       actor.deskY = desk.y;
 
       const st = (appState.officeStatus || {})[s.id] || { status: "idle" };
+      actor.modelTag = getActorModelLabel(s, st);
       const prevStatus = actor.status;
       actor.status = st.status || "idle";
 
@@ -241,25 +260,26 @@
       if (actor.status === "thinking") {
         // Gather around the meeting table to listen to Team Lead!
         const angle = (idx / Math.max(1, activeStaff.length)) * Math.PI + 0.15;
-        actor.tx = layout.meeting.x + Math.cos(angle) * 68;
-        actor.ty = layout.meeting.y + Math.sin(angle) * 26 + 10;
-        actor.bubble = "회의 참석 중...";
+        actor.tx = layout.meeting.x + Math.cos(angle) * (layout.isCompact ? 48 : 68);
+        actor.ty = layout.meeting.y + Math.sin(angle) * (layout.isCompact ? 18 : 26) + 8;
+        actor.bubble = "💭 생각 · 분석 중";
       } else if (actor.status === "queued") {
         // Waiting near meeting table for Phase 1 colleagues to finish!
         const side = idx % 2 === 0 ? -1 : 1;
-        actor.tx = layout.meeting.x + side * (52 + (idx % 3) * 18);
-        actor.ty = layout.meeting.y + 24;
-        actor.bubble = "선행 조사 대기 중";
+        actor.tx = layout.meeting.x + side * ((layout.isCompact ? 34 : 52) + (idx % 3) * 14);
+        actor.ty = layout.meeting.y + (layout.isCompact ? 14 : 24);
+        actor.bubble = "⏳ 앞단계 대기 중";
       } else if (actor.status === "skipped") {
         // Relaxing in the Coffee Lounge to save tokens!
-        actor.tx = layout.lounge.x + 28 + (idx % 3) * 34 + actor.wanderOffset.x;
-        actor.ty = layout.lounge.y + (idx % 2) * 14 + actor.wanderOffset.y;
-        actor.bubble = "☕ 휴식 (토큰 절약)";
+        actor.tx = layout.lounge.x + 20 + (idx % 3) * 26 + actor.wanderOffset.x;
+        actor.ty = layout.lounge.y + (idx % 2) * 12 + actor.wanderOffset.y;
+        actor.bubble = "☕ 휴식 (절약)";
       } else if (actor.status === "working") {
         actor.tx = desk.x;
         actor.ty = desk.y + 18;
-        const snip = (st.partial_output || st.assigned_task || "열심히 작성 중!").replace(/\s+/g, " ").trim();
-        actor.bubble = snip.length > 16 ? snip.slice(0, 16) + "…" : snip;
+        const sec = st.started_at ? Math.max(0, Math.floor(Date.now() / 1000 - st.started_at)) : 0;
+        const snip = (st.partial_output || "").replace(/\s+/g, " ").trim();
+        actor.bubble = snip ? `⚡ ${sec}s · ${snip.slice(-11)}` : `⚡ 작업 중 (${sec}s)`;
       } else if (actor.status === "done") {
         actor.tx = desk.x;
         actor.ty = desk.y + 18;
@@ -660,19 +680,54 @@
     ctx.arc(cx, cy - 9.8, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
 
-    // Nameplate below feet
+    // Nameplate below feet + AI Model Pill
     const displayName = actor.name.length > 9 ? actor.name.slice(0, 9) + "…" : actor.name;
     ctx.font = "600 10px -apple-system, BlinkMacSystemFont, sans-serif";
     const nameW = ctx.measureText(displayName).width + 12;
     drawRoundedRect(actor.x - nameW / 2, actor.y + 17, nameW, 15, 5);
-    ctx.fillStyle = isSelected ? "#ffffff" : "rgba(15, 17, 25, 0.86)";
+    ctx.fillStyle = isSelected ? "#ffffff" : "rgba(15, 17, 25, 0.88)";
     ctx.fill();
-    ctx.strokeStyle = isSelected ? "#ffffff" : "rgba(255,255,255,0.16)";
+    ctx.strokeStyle = isSelected ? "#ffffff" : "rgba(255,255,255,0.18)";
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = isSelected ? "#050506" : "#f4f4f5";
     ctx.textAlign = "center";
     ctx.fillText(displayName, actor.x, actor.y + 27.5);
+
+    if (actor.modelTag) {
+      const mLabel = `⚡${actor.modelTag}`;
+      ctx.font = "600 8px Menlo, monospace";
+      const mw = ctx.measureText(mLabel).width + 8;
+      drawRoundedRect(actor.x - mw / 2, actor.y + 33.5, mw, 11, 3.5);
+      ctx.fillStyle = "rgba(24, 24, 32, 0.9)";
+      ctx.fill();
+      ctx.fillStyle = "#a1a1aa";
+      ctx.fillText(mLabel, actor.x, actor.y + 41.5);
+    }
+
+    // Animated Thinking Cloud Dots (when thinking or queued!)
+    if (actor.status === "thinking" || actor.status === "queued") {
+      const pulse = (Math.sin(nowSec * 5 + actor.phase) + 1) * 0.5;
+      ctx.fillStyle = `rgba(253, 224, 71, ${0.45 + pulse * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(cx + 12, cy - 22 - pulse * 2, 1.8, 0, Math.PI * 2);
+      ctx.arc(cx + 16, cy - 28 - pulse * 3, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Active Working Progress Bar right under nameplate!
+    if (actor.status === "working") {
+      const barW = 36;
+      const bx0 = actor.x - barW / 2;
+      const by0 = actor.y + 46;
+      drawRoundedRect(bx0, by0, barW, 3, 1.5);
+      ctx.fillStyle = "rgba(255,255,255,0.14)";
+      ctx.fill();
+      const progX = ((nowSec * 48 + actor.phase * 10) % (barW - 12));
+      drawRoundedRect(bx0 + progX, by0, 12, 3, 1.5);
+      ctx.fillStyle = "#34d399";
+      ctx.fill();
+    }
 
     // Floating Speech Bubble when active!
     if (actor.bubble) {
@@ -789,6 +844,13 @@
     const activeStaff = (appState.staff || []).filter((s) => s.enabled);
 
     if (teamBadge) teamBadge.textContent = appState.activeTeamName || "현재 활성 팀";
+    if (modelPill) {
+      const mainModel = (document.getElementById("cli-status-text")?.textContent || "").trim();
+      modelPill.textContent = mainModel || `⚡ ${(appState.globalConfig && appState.globalConfig.agy_model) || "gemini-4-neon-high"}`;
+    }
+    if (canvasProgress) {
+      canvasProgress.classList.toggle("hidden", !appState.isRunning);
+    }
     if (stageTextEl) {
       stageTextEl.textContent = appState.isRunning
         ? currentStageMsg
@@ -817,7 +879,7 @@
         btn.className = `px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition border ${
           isSel ? "bg-white text-black border-white" : "bg-[#181820] text-zinc-200 border-zinc-700 hover:border-zinc-500"
         }`;
-        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span><span>${s.name}</span>`;
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span><span>${s.name}</span><span class="text-[9px] font-mono opacity-65">${getActorModelLabel(s, st)}</span>`;
         btn.addEventListener("click", () => selectActor(s.id));
         charStrip.appendChild(btn);
       });

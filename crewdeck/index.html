@@ -12,7 +12,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_204509" />
+  <link rel="stylesheet" href="./style.css?v=20261129_204723" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -1575,9 +1575,13 @@
         <div class="flex items-center gap-2 min-w-0">
           <span class="px-2 py-0.5 rounded bg-white text-black text-[10px] sm:text-[11px] font-extrabold shrink-0">라이브 오피스</span>
           <select id="lo-team-select" title="라이브 오피스에서 투입할 팀 선택"
-            class="rounded-md bg-zinc-800 border border-zinc-600 focus:border-white px-2 py-1 text-xs font-bold text-white outline-none cursor-pointer max-w-[165px] sm:max-w-[220px] truncate">
+            class="rounded-md bg-zinc-800 border border-zinc-600 focus:border-white px-2 py-1 text-xs font-bold text-white outline-none cursor-pointer max-w-[155px] sm:max-w-[210px] truncate">
             <option value="">팀 불러오는 중...</option>
           </select>
+          <span id="lo-model-pill" title="현재 활성 AI 모델"
+            class="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-600 text-[10px] font-mono text-zinc-200 truncate max-w-[130px] sm:max-w-[180px]">
+            ⚡ 확인 중...
+          </span>
           <span id="lo-team-badge" class="hidden"></span>
           <span class="hidden md:inline text-zinc-600">|</span>
           <span id="lo-stage-text" class="hidden md:inline text-xs text-zinc-300 truncate max-w-[320px]">대기 중 — 업무를 지시하면 팀원들이 움직이며 일합니다</span>
@@ -1607,6 +1611,7 @@
         <!-- Top 1/3 on Mobile / Left 50% on Desktop: Animated Cute Character Office -->
         <div class="h-[31dvh] min-h-[190px] max-h-[250px] lg:h-auto lg:max-h-none lg:col-span-6 shrink-0 relative bg-[#090a0f] border-b lg:border-b-0 lg:border-r border-zinc-700 flex flex-col overflow-hidden">
           <div class="flex-1 relative w-full h-full overflow-hidden">
+            <div id="lo-canvas-progress" class="hidden absolute top-0 inset-x-0 z-10 working-progress-bar h-1"></div>
             <canvas id="live-office-canvas" class="w-full h-full block cursor-pointer"></canvas>
           </div>
           <div class="hidden sm:flex px-3.5 py-2 border-t border-zinc-800 bg-[#0c0d12] flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300 shrink-0">
@@ -1735,10 +1740,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="./standalone_engine.js?v=20261129_204509"></script>
-  <script src="./firebase_gate.js?v=20261129_204509"></script>
-  <script src="./app.js?v=20261129_204509"></script>
-  <script src="./live_office.js?v=20261129_204509"></script>
+  <script src="./standalone_engine.js?v=20261129_204723"></script>
+  <script src="./firebase_gate.js?v=20261129_204723"></script>
+  <script src="./app.js?v=20261129_204723"></script>
+  <script src="./live_office.js?v=20261129_204723"></script>
 </body>
 
 </html>
