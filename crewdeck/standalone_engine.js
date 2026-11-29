@@ -383,31 +383,73 @@
       };
     }
 
-    // Zero-Setup Free Cloud AI (Works immediately on phone/web without any server or API key)
-    const messages = [];
-    if (systemInstruction) messages.push({ role: "system", content: systemInstruction });
-    messages.push({ role: "user", content: prompt });
+    // Zero-Setup Free Cloud AI (Serialized queue + automatic retry so parallel staff never hit 429)
+    return enqueueCloudCall(async () => {
+      const messages = [];
+      if (systemInstruction) messages.push({ role: "system", content: systemInstruction });
+      messages.push({ role: "user", content: prompt });
 
-    const res = await origFetch("https://text.pollinations.ai/openai", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai",
-        messages,
-        temperature: 0.45,
-      }),
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const res = await origFetch("https://text.pollinations.ai/openai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: "openai",
+              messages,
+              temperature: 0.45,
+              seed: Math.floor(Math.random() * 100000),
+            }),
+          });
+          if (res.status === 429 || res.status >= 500) {
+            lastErr = new Error(`클라우드 응답 대기 (${res.status})`);
+            await new Promise((r) => setTimeout(r, 1100 * attempt));
+            continue;
+          }
+          if (!res.ok) {
+            throw new Error(`클라우드 AI 오류 (${res.status})`);
+          }
+          const ctype = res.headers.get("content-type") || "";
+          if (ctype.includes("application/json")) {
+            const data = await res.json();
+            const txt = (((data.choices || [])[0] || {}).message || {}).content || "";
+            if (String(txt).trim()) {
+              return { text: String(txt).trim(), engine: "agy", model: store.config.agy_model || "gemini-4-neon-high" };
+            }
+          } else {
+            const rawTxt = (await res.text()).trim();
+            if (rawTxt) {
+              return { text: rawTxt, engine: "agy", model: store.config.agy_model || "gemini-4-neon-high" };
+            }
+          }
+          lastErr = new Error("빈 응답 재시도");
+          await new Promise((r) => setTimeout(r, 800 * attempt));
+        } catch (err) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 900 * attempt));
+        }
+      }
+      throw lastErr || new Error("클라우드 AI 호출에 실패했습니다. 잠시 후 다시 시도해 주세요.");
     });
-    if (!res.ok) {
-      throw new Error(`클라우드 AI 응답 지연 (${res.status}) — 잠시 후 다시 시도하거나 설정에서 Gemini 키를 등록하세요.`);
-    }
-    const ctype = res.headers.get("content-type") || "";
-    if (ctype.includes("application/json")) {
-      const data = await res.json();
-      const txt = (((data.choices || [])[0] || {}).message || {}).content || "";
-      return { text: String(txt).trim(), engine: "cloud", model: "cloud-smart" };
-    }
-    const rawTxt = await res.text();
-    return { text: rawTxt.trim(), engine: "cloud", model: "cloud-smart" };
+  }
+
+  let _cloudChain = Promise.resolve();
+  function enqueueCloudCall(fn) {
+    const run = _cloudChain.then(
+      async () => {
+        const out = await fn();
+        await new Promise((r) => setTimeout(r, 320));
+        return out;
+      },
+      async () => {
+        const out = await fn();
+        await new Promise((r) => setTimeout(r, 320));
+        return out;
+      }
+    );
+    _cloudChain = run.catch(() => {});
+    return run;
   }
 
   function extractJsonBlock(raw, wantArray = false) {
