@@ -4181,8 +4181,36 @@ async function restoreCurrentSnapshotOrLatest() {
     updateVoiceUI();
   }
 
+  function hasNativeMacVoice() {
+    return Boolean(window.pywebview && window.pywebview.api && typeof window.pywebview.api.start_native_voice === 'function');
+  }
+
+  window.__crewdeckNativeVoiceInterim = (txt) => {
+    if (voiceInterim) {
+      const clean = (txt || '').trim();
+      voiceInterim.textContent = clean
+        ? `🎙️ 인식 중: "${clean}"`
+        : '말씀하시면 위에 계속 이어 붙습니다. 끝나면 "실행해"라고 말하세요.';
+    }
+  };
+  window.__crewdeckNativeVoiceFinal = (txt) => {
+    handleFinalTranscript(txt);
+    if (voiceInterim) {
+      voiceInterim.textContent = '말씀하시면 위에 계속 이어 붙습니다. 끝나면 "실행해"라고 말하세요.';
+    }
+  };
+  window.__crewdeckNativeVoiceError = (msg) => {
+    showToast(msg || '맥 네이티브 음성 인식 중 오류가 발생했습니다.', 'error');
+    stopVoiceListening(true);
+  };
+
   function stopVoiceListening(silent = false) {
     isVoiceListening = false;
+    if (hasNativeMacVoice()) {
+      try {
+        window.pywebview.api.stop_native_voice();
+      } catch { }
+    }
     if (recognition) {
       try { recognition.onend = null; recognition.stop(); } catch { }
       recognition = null;
@@ -4268,7 +4296,8 @@ async function restoreCurrentSnapshotOrLatest() {
   }
 
   function startVoiceListening(clearExisting = false) {
-    if (!SpeechRec) {
+    const useNative = hasNativeMacVoice();
+    if (!useNative && !SpeechRec) {
       showToast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. (Chrome·Safari 권장)', 'error');
       return;
     }
@@ -4290,6 +4319,22 @@ async function restoreCurrentSnapshotOrLatest() {
     isVoiceListening = true;
     accumulatedChunks = (el.ceoInstruction.value || '').trim() ? (el.ceoInstruction.value || '').split('\n').filter(Boolean) : [];
     updateVoiceUI();
+
+    if (useNative) {
+      window.pywebview.api.start_native_voice().then((res) => {
+        if (!res || !res.ok) {
+          showToast((res && res.error) || '맥 마이크 권한이 필요합니다.', 'error');
+          stopVoiceListening(true);
+          return;
+        }
+        showToast('맥 네이티브 음성 지시 시작! 여러 번 말한 뒤 "실행해"라고 말하세요.', 'info');
+      }).catch((err) => {
+        showToast(`음성 인식 시작 실패: ${err && err.message ? err.message : err}`, 'error');
+        stopVoiceListening(true);
+      });
+      return;
+    }
+
     showToast('연속 음성 지시 시작! 여러 번 말한 뒤 "실행해"라고 말하세요.', 'info');
 
     const spawnRec = () => {
