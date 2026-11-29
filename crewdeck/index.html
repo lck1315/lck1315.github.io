@@ -12,7 +12,7 @@
   <script src="./vendor/tailwindcss.js"></script>
   <script src="./vendor/marked.min.js"></script>
   <script src="./vendor/mermaid.min.js"></script>
-  <link rel="stylesheet" href="./style.css?v=20261129_203247" />
+  <link rel="stylesheet" href="./style.css?v=20261129_203558" />
   <script>
     const MONO_ACCENT = {
       50: '#ffffff',
@@ -218,20 +218,39 @@
             분석</button>
         </div>
 
-        <textarea id="ceo-instruction" rows="3" placeholder="지시할 업무 내용을 입력하세요 (파일 드래그 첨부 가능)"
+        <textarea id="ceo-instruction" rows="3" placeholder="지시할 업무 내용을 입력하세요 (또는 🎤 음성으로 여러 번 말한 뒤 '실행해'라고 말하세요)"
           class="w-full rounded-lg bg-[#070709] border border-zinc-600 focus:border-white outline-none p-3 text-sm text-white placeholder-zinc-400 resize-y leading-relaxed"></textarea>
+
+        <!-- Continuous Multi-Turn Voice Command Live Bar -->
+        <div id="voice-live-bar"
+          class="hidden rounded-lg border border-white/50 bg-[#0d0d12] px-3 py-2 flex flex-col gap-1">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-white animate-ping shrink-0"></span>
+              <span id="voice-status-label" class="text-xs font-bold text-white truncate">음성 누적 듣기 중...</span>
+            </div>
+            <span id="voice-chunk-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-200 border border-zinc-600 shrink-0">0문장 누적</span>
+          </div>
+          <div id="voice-interim-text" class="text-[11px] text-zinc-300 truncate">말씀하시면 위에 계속 이어 붙습니다. 끝나면 "실행해"라고 말하세요.</div>
+          <div class="text-[10px] text-zinc-400 font-mono">명령어: "실행해" · "마지막 지워" · "전부 지워" · "마이크 꺼"</div>
+        </div>
 
         <!-- Compact Action & Attachment Row -->
         <div id="file-drop-zone" class="flex flex-col gap-2">
           <div id="attached-files-list" class="hidden flex-wrap gap-1.5"></div>
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0">
               <input id="file-input-attach" type="file" multiple
                 accept=".pdf,.docx,.xlsx,.xlsm,.pptx,.txt,.md,.csv,.json,.py,.js,.ts,.html,.htm,.css,.log,.yaml,.yml,.xml"
                 class="hidden" />
               <button id="btn-attach-files" type="button"
-                class="px-3 py-2 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-600 transition cursor-pointer shrink-0">
+                class="px-2.5 py-2 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-600 transition cursor-pointer shrink-0">
                 + 파일 첨부
+              </button>
+              <button id="btn-voice-cmd" type="button" title="음성으로 여러 번 말한 뒤 '실행해'라고 말하면 한 번에 실행됩니다"
+                class="px-2.5 py-2 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-600 transition cursor-pointer shrink-0 flex items-center gap-1">
+                <span>🎤</span>
+                <span id="btn-voice-label">음성 지시</span>
               </button>
               <span id="attach-count-hint" class="hidden text-[10px] text-zinc-300 font-mono truncate"></span>
             </div>
@@ -431,6 +450,10 @@
           </div>
 
           <div id="report-actions" class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-tts-report" type="button" disabled title="완성된 보고서 핵심을 음성으로 읽어줍니다"
+              class="px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer">
+              🔊 듣기
+            </button>
             <button id="btn-copy-report" type="button" disabled
               class="px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer">
               복사
@@ -1562,6 +1585,10 @@
         </button>
 
         <div class="order-3 lg:order-2 flex items-center gap-1.5 w-full lg:w-auto lg:flex-1 lg:max-w-md">
+          <button type="button" id="btn-lo-voice" title="음성 누적 지시 ('실행해' 말하면 바로 시작)"
+            class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-xs cursor-pointer shrink-0">
+            🎤
+          </button>
           <input id="lo-instruction-input" type="text" placeholder="오피스에서 바로 새 업무 지시하기..."
             class="flex-1 rounded-lg bg-[#050506] border border-zinc-600 focus:border-white px-3 py-1.5 text-xs text-white placeholder-zinc-400 outline-none" />
           <button type="button" id="btn-lo-run"
@@ -1681,10 +1708,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="./standalone_engine.js?v=20261129_203247"></script>
-  <script src="./firebase_gate.js?v=20261129_203247"></script>
-  <script src="./app.js?v=20261129_203247"></script>
-  <script src="./live_office.js?v=20261129_203247"></script>
+  <script src="./standalone_engine.js?v=20261129_203558"></script>
+  <script src="./firebase_gate.js?v=20261129_203558"></script>
+  <script src="./app.js?v=20261129_203558"></script>
+  <script src="./live_office.js?v=20261129_203558"></script>
 </body>
 
 </html>

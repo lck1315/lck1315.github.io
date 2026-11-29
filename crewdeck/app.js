@@ -1074,6 +1074,8 @@ function resetOfficeForNewRun() {
   el.finalReportContent.classList.add('hidden');
   el.finalReportEmpty.classList.remove('hidden');
   el.btnCopyReport.disabled = true;
+  const ttsBtnOff = document.getElementById('btn-tts-report');
+  if (ttsBtnOff) ttsBtnOff.disabled = true;
   el.btnDownloadReport.disabled = true;
   el.btnDownloadPptx.disabled = true;
   el.btnDownloadDocx.disabled = true;
@@ -1342,6 +1344,8 @@ function renderFinalReport(markdownText, artifacts = null) {
   el.finalReportContent.classList.remove('hidden');
   renderMarkdownWithCopy(el.finalReportContent, markdownText);
   el.btnCopyReport.disabled = false;
+  const ttsBtnOn = document.getElementById('btn-tts-report');
+  if (ttsBtnOn) ttsBtnOn.disabled = false;
   el.btnDownloadReport.disabled = false;
   el.btnDownloadPptx.disabled = !state.currentSessionId;
   el.btnDownloadDocx.disabled = !state.currentSessionId;
@@ -4012,6 +4016,259 @@ async function restoreCurrentSnapshotOrLatest() {
       window.location.href = `${base}?v=${Date.now()}`;
     });
   }
+})();
+
+// ------------------------------------------------------------------
+// 10. Continuous Multi-Turn Voice Command & Voice Briefing (TTS)
+// ------------------------------------------------------------------
+(function setupContinuousVoiceCommand() {
+  const btnVoice = document.getElementById('btn-voice-cmd');
+  const btnVoiceLabel = document.getElementById('btn-voice-label');
+  const btnLoVoice = document.getElementById('btn-lo-voice');
+  const voiceBar = document.getElementById('voice-live-bar');
+  const voiceStatusLabel = document.getElementById('voice-status-label');
+  const voiceChunkBadge = document.getElementById('voice-chunk-badge');
+  const voiceInterim = document.getElementById('voice-interim-text');
+  const btnTts = document.getElementById('btn-tts-report');
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isVoiceListening = false;
+  let accumulatedChunks = [];
+  let isSpeaking = false;
+
+  function speakBrief(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ko-KR';
+      utter.rate = 1.05;
+      utter.onend = () => {
+        isSpeaking = false;
+        if (btnTts) btnTts.textContent = '🔊 듣기';
+      };
+      isSpeaking = true;
+      window.speechSynthesis.speak(utter);
+    } catch { }
+  }
+
+  function toggleReportTts() {
+    if (!('speechSynthesis' in window)) {
+      showToast('이 브라우저는 음성 읽기를 지원하지 않습니다.', 'error');
+      return;
+    }
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      isSpeaking = false;
+      if (btnTts) btnTts.textContent = '🔊 듣기';
+      return;
+    }
+    const cleanText = (state.finalReportMarkdown || '')
+      .replace(/```[\s\S]*?```/g, ' 코드 블록 생략. ')
+      .replace(/[#>*`|_-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 1800);
+    if (!cleanText) {
+      showToast('읽어드릴 보고서 내용이 없습니다.', 'info');
+      return;
+    }
+    if (btnTts) btnTts.textContent = '⏹ 정지';
+    speakBrief(cleanText);
+  }
+
+  if (btnTts) {
+    btnTts.addEventListener('click', toggleReportTts);
+  }
+
+  function updateVoiceUI() {
+    if (btnVoice) {
+      btnVoice.className = isVoiceListening
+        ? 'px-2.5 py-2 rounded-lg text-xs font-bold bg-white text-black border border-white transition cursor-pointer shrink-0 flex items-center gap-1'
+        : 'px-2.5 py-2 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-600 transition cursor-pointer shrink-0 flex items-center gap-1';
+    }
+    if (btnVoiceLabel) {
+      btnVoiceLabel.textContent = isVoiceListening ? '음성 듣는 중' : '음성 지시';
+    }
+    if (btnLoVoice) {
+      btnLoVoice.className = isVoiceListening
+        ? 'px-2.5 py-1.5 rounded-lg bg-white text-black border border-white text-xs font-bold cursor-pointer shrink-0 animate-pulse'
+        : 'px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600 text-xs cursor-pointer shrink-0';
+      btnLoVoice.textContent = isVoiceListening ? '🎤 ON' : '🎤';
+    }
+    if (voiceBar) {
+      voiceBar.classList.toggle('hidden', !isVoiceListening);
+    }
+    if (voiceChunkBadge) {
+      voiceChunkBadge.textContent = `${accumulatedChunks.length}문장 누적`;
+    }
+  }
+
+  function appendSpokenText(chunk) {
+    const clean = chunk.trim();
+    if (!clean) return;
+    accumulatedChunks.push(clean);
+    const cur = (el.ceoInstruction.value || '').trim();
+    const nextVal = cur ? `${cur}\n${clean}` : clean;
+    el.ceoInstruction.value = nextVal;
+    if (typeof broadcastInstructionDraft === 'function') {
+      broadcastInstructionDraft(nextVal);
+    }
+    const loInput = document.getElementById('lo-instruction-input');
+    if (loInput && !document.getElementById('modal-live-office').classList.contains('hidden')) {
+      loInput.value = nextVal.replace(/\n+/g, ' ');
+    }
+    updateVoiceUI();
+  }
+
+  function stopVoiceListening(silent = false) {
+    isVoiceListening = false;
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch { }
+      recognition = null;
+    }
+    updateVoiceUI();
+    if (!silent) showToast('음성 누적 입력을 종료했습니다.', 'info');
+  }
+
+  function handleFinalTranscript(rawText) {
+    const text = (rawText || '').trim();
+    if (!text) return;
+    const normalized = text.replace(/[.!?~]+$/g, '').trim();
+
+    // 1. Voice Cancel / Stop Mic
+    if (/^(마이크\s*꺼|음성\s*종료|음성\s*꺼|그만\s*듣기)$/i.test(normalized)) {
+      stopVoiceListening(true);
+      showToast('음성 입력을 껐습니다.', 'info');
+      return;
+    }
+
+    // 2. Voice Clear All
+    if (/^(전부\s*지워|다\s*지워|전체\s*지워|내용\s*초기화|초기화해)$/i.test(normalized)) {
+      accumulatedChunks = [];
+      el.ceoInstruction.value = '';
+      const loInput = document.getElementById('lo-instruction-input');
+      if (loInput) loInput.value = '';
+      if (typeof broadcastInstructionDraft === 'function') broadcastInstructionDraft('');
+      updateVoiceUI();
+      showToast('누적된 지시 내용을 모두 지웠습니다.', 'info');
+      return;
+    }
+
+    // 3. Voice Undo Last Sentence
+    if (/^(마지막\s*지워|방금\s*거\s*지워|방금\s*지워|방금\s*거\s*취소|한\s*줄\s*지워)$/i.test(normalized)) {
+      accumulatedChunks.pop();
+      const lines = (el.ceoInstruction.value || '').split('\n').map((l) => l.trim()).filter(Boolean);
+      lines.pop();
+      const nextVal = lines.join('\n');
+      el.ceoInstruction.value = nextVal;
+      if (typeof broadcastInstructionDraft === 'function') broadcastInstructionDraft(nextVal);
+      updateVoiceUI();
+      showToast('방금 말한 문장을 지웠습니다.', 'info');
+      return;
+    }
+
+    // 4. Voice TTS Summary Readout
+    if (/^(보고서\s*읽어줘|요약\s*읽어줘|읽어줘|내용\s*읽어줘)$/i.test(normalized)) {
+      toggleReportTts();
+      return;
+    }
+
+    // 5. Voice Execute Trigger ("... 실행해", "... 업무 시작", "실행")
+    const execRegex = /(?:^|\s)(지금\s*실행해줘|지금\s*실행해|바로\s*실행해줘|바로\s*실행해|바로\s*진행해줘|바로\s*진행해|업무\s*시작해줘|업무\s*시작해|업무\s*시작|실행해\s*줘|실행해줘|실행해|시작해\s*줘|시작해줘|시작해|진행해\s*줘|진행해줘|진행해|실행)$/;
+    if (execRegex.test(normalized)) {
+      const remainder = normalized.replace(execRegex, '').trim();
+      if (remainder) {
+        appendSpokenText(remainder);
+      }
+      stopVoiceListening(true);
+      const finalInstruction = (el.ceoInstruction.value || '').trim();
+      if (!finalInstruction) {
+        showToast('실행할 지시 내용이 비어 있습니다. 먼저 내용을 말씀해 주세요.', 'error');
+        return;
+      }
+      showToast('음성 명령 확인! 누적된 지시를 한 번에 실행합니다.', 'success');
+      if (el.btnRunProject && !el.btnRunProject.disabled) {
+        el.btnRunProject.click();
+      }
+      return;
+    }
+
+    // Normal sentence -> accumulate without executing yet!
+    appendSpokenText(text);
+  }
+
+  function startVoiceListening() {
+    if (!SpeechRec) {
+      showToast('현재 브라우저에서는 음성 인식을 지원하지 않습니다. (Chrome·Safari 권장)', 'error');
+      return;
+    }
+    if (isVoiceListening) {
+      stopVoiceListening();
+      return;
+    }
+
+    isVoiceListening = true;
+    accumulatedChunks = (el.ceoInstruction.value || '').trim() ? (el.ceoInstruction.value || '').split('\n').filter(Boolean) : [];
+    updateVoiceUI();
+    showToast('연속 음성 지시 시작! 여러 번 말한 뒤 "실행해"라고 말하세요.', 'info');
+
+    const spawnRec = () => {
+      if (!isVoiceListening) return;
+      const rec = new SpeechRec();
+      rec.lang = 'ko-KR';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+
+      rec.onresult = (event) => {
+        let interimTxt = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          const transcript = (res[0] && res[0].transcript) || '';
+          if (res.isFinal) {
+            handleFinalTranscript(transcript);
+          } else {
+            interimTxt += transcript;
+          }
+        }
+        if (voiceInterim) {
+          voiceInterim.textContent = interimTxt.trim()
+            ? `🎙️ 인식 중: "${interimTxt.trim()}"`
+            : '말씀하시면 위에 계속 이어 붙습니다. 끝나면 "실행해"라고 말하세요.';
+        }
+      };
+
+      rec.onerror = (ev) => {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+          showToast('마이크 권한이 거부되었습니다. 브라우저 설정에서 마이크를 허용해 주세요.', 'error');
+          stopVoiceListening(true);
+        }
+      };
+
+      // Mobile Safari/Chrome automatically stops after a pause — seamlessly restart while active!
+      rec.onend = () => {
+        if (isVoiceListening) {
+          setTimeout(() => {
+            if (isVoiceListening) spawnRec();
+          }, 200);
+        }
+      };
+
+      recognition = rec;
+      try {
+        rec.start();
+      } catch {
+        // ignore double-start race
+      }
+    };
+
+    spawnRec();
+  }
+
+  if (btnVoice) btnVoice.addEventListener('click', startVoiceListening);
+  if (btnLoVoice) btnLoVoice.addEventListener('click', startVoiceListening);
 })();
 
 (async function init() {
