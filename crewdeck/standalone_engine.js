@@ -876,19 +876,19 @@ blockquote{border-left:3px solid #333;padding-left:12px;color:#444;margin:12px 0
     }
 
     if (path === "/api/health") {
-      if (!store.config.agy_model || store.config.agy_model === "cloud-smart-auto") {
-        store.config.agy_model = "gemini-4-neon-high";
-        store.config.engine = "agy";
-      }
+      const hasKey = Boolean((store.config.gemini_api_key || "").trim());
+      const honestModelLabel = hasKey
+        ? `Gemini · ${store.config.gemini_model || "gemini-2.5-flash"}`
+        : "웹 클라우드 (맥 꺼짐 · 자동대체)";
       return jsonResponse({
         status: "ok",
         pipeline_running: store.running,
         cli: {
-          engine: store.config.engine || "agy",
+          engine: hasKey ? "gemini" : "agy",
           agy_available: true,
-          agy_model: store.config.agy_model || "gemini-4-neon-high",
-          agy_effort: store.config.agy_effort || "",
-          agy_path: "cloud-hybrid",
+          agy_model: honestModelLabel,
+          agy_effort: "",
+          agy_path: "cloud-serverless",
           authenticated: true,
           account: userEmail || "웹 단독 모드",
           agy_models: [

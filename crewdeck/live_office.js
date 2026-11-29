@@ -12,6 +12,8 @@
   const btnBackOverview = document.getElementById("btn-lo-back-overview");
   const charStrip = document.getElementById("lo-char-strip");
   const teamBadge = document.getElementById("lo-team-badge");
+  const teamSelect = document.getElementById("lo-team-select");
+  const btnJumpQa = document.getElementById("btn-lo-jump-qa");
   const stageTextEl = document.getElementById("lo-stage-text");
   const instrInput = document.getElementById("lo-instruction-input");
   const btnRun = document.getElementById("btn-lo-run");
@@ -942,10 +944,78 @@
     }
   });
 
+  async function populateLoTeamSelect() {
+    if (!teamSelect) return;
+    try {
+      const res = await fetch("/api/departments");
+      if (!res.ok) return;
+      const depts = await res.json();
+      teamSelect.innerHTML = "";
+      let hasActive = false;
+      depts.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d.id;
+        const cleanName = String(d.name || d.id).replace(/^[^\w가-힣]+/, "").trim() || d.name;
+        opt.textContent = `${cleanName} (${d.staff_count}명)`;
+        if (d.is_active) {
+          opt.selected = true;
+          hasActive = true;
+        }
+        teamSelect.appendChild(opt);
+      });
+      if (!hasActive) {
+        const appState = getAppState();
+        const curOpt = document.createElement("option");
+        curOpt.value = "";
+        curOpt.selected = true;
+        curOpt.textContent = `${appState.activeTeamName || "맞춤 구성팀"} (${(appState.staff || []).filter((s) => s.enabled).length}명)`;
+        teamSelect.prepend(curOpt);
+      }
+    } catch { }
+  }
+
+  if (teamSelect) {
+    teamSelect.addEventListener("change", async () => {
+      const deptId = teamSelect.value;
+      if (!deptId) return;
+      try {
+        const res = await fetch(`/api/departments/${encodeURIComponent(deptId)}/activate`, { method: "POST" });
+        if (!res.ok) throw new Error("팀 전환 실패");
+        const appState = getAppState();
+        const staffRes = await fetch("/api/staff");
+        if (staffRes.ok) {
+          appState.staff = await staffRes.json();
+        }
+        const activeRes = await fetch("/api/staff/active-team");
+        if (activeRes.ok) {
+          const td = await activeRes.json();
+          appState.activeTeamName = td.name || "";
+        }
+        resizeCanvas();
+        syncActorsFromState();
+        refreshRightPanel();
+        populateLoTeamSelect();
+      } catch { }
+    });
+  }
+
+  if (btnJumpQa) {
+    btnJumpQa.addEventListener("click", () => {
+      selectActor(null);
+      setTimeout(() => {
+        const qaBox = document.getElementById("lo-qa-box");
+        const qaIn = document.getElementById("lo-qa-input");
+        if (qaBox) qaBox.scrollIntoView({ behavior: "smooth", block: "end" });
+        if (qaIn) qaIn.focus();
+      }, 40);
+    });
+  }
+
   function openLiveOffice() {
     isOpen = true;
     modal.classList.remove("hidden");
     modal.classList.add("flex");
+    populateLoTeamSelect();
     setTimeout(() => {
       resizeCanvas();
       syncActorsFromState();
