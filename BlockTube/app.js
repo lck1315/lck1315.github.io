@@ -5,6 +5,7 @@
     SETTINGS: "blocktube_android_web_settings_v1",
     FAVORITES: "blocktube_web_favorites_v1",
     HISTORY: "blocktube_web_history_v1",
+    PROGRESS: "blocktube_web_progress_v1",
   };
 
   const DEFAULT_PIPED_APIS = [
@@ -150,6 +151,7 @@
     settings: { ...defaultSettings, ...loadJson(STORAGE_KEYS.SETTINGS, {}) },
     favorites: loadJson(STORAGE_KEYS.FAVORITES, []),
     history: loadJson(STORAGE_KEYS.HISTORY, []),
+    progressMap: loadJson(STORAGE_KEYS.PROGRESS, {}),
     activeTopic: "TRENDING",
     activeMusicGenre: "ALL",
     libraryMode: "NONE",
@@ -201,8 +203,14 @@
     searchBar: document.getElementById("search-bar"),
     searchForm: document.getElementById("search-form"),
     searchInput: document.getElementById("search-input"),
+    btnSearchClear: document.getElementById("btn-search-clear"),
     btnSearchClose: document.getElementById("btn-search-close"),
     searchSuggestions: document.getElementById("search-suggestions"),
+    sideHome: document.getElementById("side-home"),
+    sideMusic: document.getElementById("side-music"),
+    sideFav: document.getElementById("side-fav"),
+    sideHistory: document.getElementById("side-history"),
+    sideSettings: document.getElementById("side-settings"),
     musicBar: document.getElementById("music-bar"),
     musicGenreList: document.getElementById("music-genre-list"),
     contextBar: document.getElementById("context-bar"),
@@ -214,6 +222,7 @@
     feedGrid: document.getElementById("feed-grid"),
     btnLoadMore: document.getElementById("btn-load-more"),
     watchView: document.getElementById("watch-view"),
+    playerStage: document.getElementById("player-stage"),
     ytIframe: document.getElementById("yt-iframe"),
     nativeVideo: document.getElementById("native-video"),
     audioOnlyStage: document.getElementById("audio-only-stage"),
@@ -246,6 +255,7 @@
     miniRestoreArea: document.getElementById("mini-restore-area"),
     miniTitle: document.getElementById("mini-title"),
     miniChannel: document.getElementById("mini-channel"),
+    btnMiniPlay: document.getElementById("btn-mini-play"),
     btnMiniRestore: document.getElementById("btn-mini-restore"),
     btnMiniClose: document.getElementById("btn-mini-close"),
     botBack: document.getElementById("bot-back"),
@@ -955,6 +965,70 @@
     );
     el.botSearch.classList.toggle("active", isSearchOpen || !!state.searchQuery);
     el.botSettings.classList.toggle("active", isSettingsOpen);
+
+    // 데스크톱 좌측 YouTube Web 사이드바 상태 동기화
+    el.sideHome?.classList.toggle(
+      "active",
+      !isWatching && state.libraryMode === "NONE" && !state.searchQuery && state.activeTopic === "TRENDING"
+    );
+    el.sideMusic?.classList.toggle(
+      "active",
+      !isWatching && state.libraryMode === "NONE" && !state.searchQuery && state.activeTopic === "MUSIC"
+    );
+    el.sideFav?.classList.toggle("active", !isWatching && state.libraryMode === "FAVORITES");
+    el.sideHistory?.classList.toggle("active", !isWatching && state.libraryMode === "HISTORY");
+    el.sideSettings?.classList.toggle("active", isSettingsOpen);
+  }
+
+  function getSavedProgress(videoId) {
+    if (!videoId) return null;
+    return state.progressMap?.[videoId] || null;
+  }
+
+  function getSavedResumeTime(videoId) {
+    const p = getSavedProgress(videoId);
+    if (!p || !Number.isFinite(p.pos) || !Number.isFinite(p.dur) || p.dur <= 20) return 0;
+    if (p.pos < 10 || p.pos >= p.dur - 15) return 0;
+    return Math.floor(p.pos);
+  }
+
+  let lastProgressSaveAt = 0;
+  function saveVideoProgress(videoId, cur, dur) {
+    if (!videoId || !Number.isFinite(cur) || !Number.isFinite(dur) || dur <= 0) return;
+    const now = Date.now();
+    if (now - lastProgressSaveAt < 3000) return;
+    lastProgressSaveAt = now;
+    const pct = Math.min(100, Math.round((cur / dur) * 100));
+    state.progressMap[videoId] = { pos: Math.floor(cur), dur: Math.floor(dur), pct, ts: now };
+    const keys = Object.keys(state.progressMap);
+    if (keys.length > 120) {
+      keys
+        .sort((a, b) => (state.progressMap[a]?.ts || 0) - (state.progressMap[b]?.ts || 0))
+        .slice(0, keys.length - 100)
+        .forEach((k) => delete state.progressMap[k]);
+    }
+    saveJson(STORAGE_KEYS.PROGRESS, state.progressMap);
+  }
+
+  function formatSecClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
+      : `${m}:${String(r).padStart(2, "0")}`;
+  }
+
+  function bindWarmUp(card, video) {
+    const warmUp = () => {
+      if (!video.videoId || state.streamCache.has(video.videoId) || state.prefetchInFlight.has(video.videoId)) return;
+      state.prefetchInFlight.add(video.videoId);
+      apiFetchServerlessInvidiousStream(video.videoId).finally(() => state.prefetchInFlight.delete(video.videoId));
+    };
+    card.addEventListener("pointerdown", warmUp, { passive: true });
+    card.addEventListener("mouseenter", warmUp, { passive: true });
+    card.addEventListener("click", () => openVideo(video));
   }
 
   function createVideoCardEl(video) {
@@ -965,19 +1039,23 @@
     const safeAvatar = resolveAvatarUrl(video.channelAvatarUrl || "");
     const avatarHtml = safeAvatar
       ? `<img loading="lazy" src="${safeAvatar}" alt="" onerror="this.remove()" />`
-      : "▶";
+      : (video.channelName ? video.channelName.slice(0, 1).toUpperCase() : "▶");
+    const prog = getSavedProgress(video.videoId);
+    const progHtml = prog && prog.pct >= 3
+      ? `<div class="thumb-progress-track"><div class="thumb-progress-fill" style="width:${prog.pct}%"></div></div>`
+      : "";
 
     card.innerHTML = `
       <div class="thumb-wrap">
         <img loading="lazy" src="${safeThumb}" alt="" />
         ${video.durationText ? `<span class="duration-badge">${video.durationText}</span>` : ""}
+        ${progHtml}
       </div>
       <div class="card-body">
         <div class="channel-avatar">${avatarHtml}</div>
         <div class="card-text-col">
           <div class="card-title"></div>
           <div class="channel-line">
-            <span class="yt-symbol">▶</span>
             <span class="card-channel"></span>
           </div>
           <div class="card-meta"></div>
@@ -987,16 +1065,67 @@
     card.querySelector(".card-title").textContent = video.title;
     card.querySelector(".card-channel").textContent = video.channelName;
     card.querySelector(".card-meta").textContent = meta;
-    // 카드를 누르기 직전(hover / 터치 시작) 미리 스트림 추출을 시작해 체감 대기 시간 단축
-    const warmUp = () => {
-      if (!video.videoId || state.streamCache.has(video.videoId) || state.prefetchInFlight.has(video.videoId)) return;
-      state.prefetchInFlight.add(video.videoId);
-      apiFetchServerlessInvidiousStream(video.videoId).finally(() => state.prefetchInFlight.delete(video.videoId));
-    };
-    card.addEventListener("pointerdown", warmUp, { passive: true });
-    card.addEventListener("mouseenter", warmUp, { passive: true });
-    card.addEventListener("click", () => openVideo(video));
+    bindWarmUp(card, video);
     return card;
+  }
+
+  function createRelatedCardEl(video) {
+    const card = document.createElement("article");
+    card.className = "related-card";
+    const meta = buildMetaText(video.viewCountText, video.publishedTimeText, video.uploadDateText);
+    const safeThumb = video.videoId ? ytThumbUrl(video.videoId) : video.thumbnailUrl;
+    const prog = getSavedProgress(video.videoId);
+    const progHtml = prog && prog.pct >= 3
+      ? `<div class="thumb-progress-track"><div class="thumb-progress-fill" style="width:${prog.pct}%"></div></div>`
+      : "";
+
+    card.innerHTML = `
+      <div class="related-thumb-wrap">
+        <img loading="lazy" src="${safeThumb}" alt="" />
+        ${video.durationText ? `<span class="duration-badge">${video.durationText}</span>` : ""}
+        ${progHtml}
+      </div>
+      <div class="related-info">
+        <div class="related-title"></div>
+        <div class="related-channel"></div>
+        <div class="related-meta"></div>
+      </div>
+    `;
+    card.querySelector(".related-title").textContent = video.title;
+    card.querySelector(".related-channel").textContent = video.channelName;
+    card.querySelector(".related-meta").textContent = meta;
+    bindWarmUp(card, video);
+    return card;
+  }
+
+  function renderRelatedList(items, append = false) {
+    if (!append) el.relatedGrid.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (const v of items) frag.appendChild(createRelatedCardEl(v));
+    el.relatedGrid.appendChild(frag);
+  }
+
+  function showFeedSkeleton(count = 12) {
+    el.feedStatus.classList.add("hidden");
+    el.btnLoadMore.classList.add("hidden");
+    el.feedGrid.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i += 1) {
+      const sk = document.createElement("div");
+      sk.className = "skeleton-card";
+      sk.innerHTML = `
+        <div class="skeleton-box skeleton-thumb"></div>
+        <div class="skeleton-row">
+          <div class="skeleton-box skeleton-avatar"></div>
+          <div class="skeleton-lines">
+            <div class="skeleton-box skeleton-line"></div>
+            <div class="skeleton-box skeleton-line short"></div>
+          </div>
+        </div>
+      `;
+      frag.appendChild(sk);
+    }
+    el.feedGrid.appendChild(frag);
   }
 
   function renderGrid(container, items, append = false) {
@@ -1043,7 +1172,7 @@
 
     const token = ++state.feedToken;
     state.feedVideos = [];
-    showFeedMessage(`${topic.label} 영상 불러오는 중...`);
+    showFeedSkeleton(12);
     showOsd(`${topic.code} · ${topic.label} 피드`);
 
     let items = [];
@@ -1087,7 +1216,7 @@
     updateBarsUI();
 
     const token = ++state.feedToken;
-    showFeedMessage(`🎵 ${genre.label} 불러오는 중...`);
+    showFeedSkeleton(12);
     showOsd(`🎵 음악 · ${genre.label}`);
     const items = await apiFetchSearch(genre.query);
     if (token !== state.feedToken) return;
@@ -1132,7 +1261,7 @@
     el.contextBar.classList.remove("hidden");
 
     const token = ++state.feedToken;
-    showFeedMessage(`"${q}" 검색 중...`);
+    showFeedSkeleton(12);
     showOsd(`검색: ${q}`);
 
     const items = await apiFetchSearch(q);
@@ -1361,7 +1490,7 @@
   function updateFavButton() {
     if (!state.selectedVideo) return;
     const fav = isFavorite(state.selectedVideo.videoId);
-    el.btnToggleFav.textContent = fav ? "⭐" : "☆";
+    el.btnToggleFav.textContent = fav ? "⭐ 즐겨찾기됨" : "☆ 즐겨찾기";
     el.btnToggleFav.classList.toggle("active", fav);
   }
 
@@ -1717,7 +1846,7 @@
     el.watchMeta.textContent = buildMetaText(video.viewCountText, video.publishedTimeText, video.uploadDateText);
     el.watchDesc.textContent = "영상 내용 불러오는 중...";
     el.watchDesc.classList.add("collapsed");
-    el.btnToggleDesc.textContent = "▼";
+    el.btnToggleDesc.textContent = "더보기";
     updateFavButton();
     updatePlayerControlsUI();
 
@@ -1744,7 +1873,7 @@
         el.watchMeta.textContent = buildMetaText(detail.viewCountText, detail.publishedTimeText, detail.uploadDateText);
         el.watchDesc.textContent = detail.description || "설명이 없습니다.";
         state.relatedVideos = detail.relatedVideos || [];
-        renderGrid(el.relatedGrid, state.relatedVideos, false);
+        renderRelatedList(state.relatedVideos, false);
       });
       return;
     }
@@ -1778,7 +1907,7 @@
       el.watchDesc.textContent = backendStream.description || "설명이 없습니다.";
       if (Array.isArray(backendStream.relatedVideos) && backendStream.relatedVideos.length) {
         state.relatedVideos = backendStream.relatedVideos;
-        renderGrid(el.relatedGrid, state.relatedVideos, false);
+        renderRelatedList(state.relatedVideos, false);
       } else {
         apiFetchSearch(video.title.slice(0, 28)).then((fallback) => {
           if (token !== state.videoToken || !fallback.length) return;
@@ -1786,15 +1915,20 @@
           const extra = fallback.filter((v) => !seen.has(v.videoId)).slice(0, 12);
           if (extra.length) {
             state.relatedVideos.push(...extra);
-            renderGrid(el.relatedGrid, extra, true);
+            renderRelatedList(extra, true);
           }
         });
       }
 
-      const ok = activateNativePlayer(state.selectedVideo._detail, video);
+      const resumeAt = getSavedResumeTime(video.videoId);
+      const ok = activateNativePlayer(state.selectedVideo._detail, video, false, resumeAt);
       if (ok) {
         updatePlayerControlsUI();
-        showOsd(`🛡 무광고 (${backendStream.qualityLabel || "720p"} · ${backendStream.selectedAudioLabel || "한국어"})`);
+        if (resumeAt > 0) {
+          showOsd(`⏩ ${formatSecClock(resumeAt)}부터 이어보기 · 🛡 무광고`);
+        } else {
+          showOsd(`🛡 무광고 (${backendStream.qualityLabel || "720p"} · ${backendStream.selectedAudioLabel || "한국어"})`);
+        }
         return;
       }
     }
@@ -1998,10 +2132,10 @@
     } else if (tab === "controls") {
       el.settingsBody.innerHTML = `
         <div class="setting-box"><div class="setting-title">포인트 컬러 테마</div><div class="chip-group" id="st-acc"></div></div>
-        <div class="setting-box"><div class="setting-title accent-label">단축키 안내</div><div class="setting-sub">/ 또는 Cmd+K : 검색창 열기 · Esc : 닫기/뒤로</div></div>
+        <div class="setting-box"><div class="setting-title accent-label">단축키 안내</div><div class="setting-sub">Space / K : 재생·일시정지 · J / L / ← / → : ±10초 · 0~9 : 구간 이동 · M : 음소거 · F : 전체화면 · / 또는 Cmd+K : 검색 · Esc : 닫기/미니</div></div>
       `;
       const ag = document.getElementById("st-acc");
-      [["SIGNAL_ORANGE", "시그널 오렌지"], ["INDIGO", "인디고"]].forEach(([v, l]) => {
+      [["SIGNAL_ORANGE", "시그널 오렌지"], ["YOUTUBE_RED", "유튜브 레드"], ["INDIGO", "인디고"]].forEach(([v, l]) => {
         const b = document.createElement("button");
         b.className = `flat-chip-btn ${state.settings.accent === v ? "active" : ""}`;
         b.textContent = l;
@@ -2055,9 +2189,16 @@
 
   el.btnSearchToggle.addEventListener("click", toggleSearchBar);
   el.btnSearchClose.addEventListener("click", () => { el.searchBar.classList.add("hidden"); hideSuggestions(); updateBarsUI(); });
+  el.btnSearchClear?.addEventListener("click", () => {
+    el.searchInput.value = "";
+    el.btnSearchClear.classList.add("hidden");
+    hideSuggestions();
+    el.searchInput.focus();
+  });
   el.searchForm.addEventListener("submit", (e) => { e.preventDefault(); searchVideos(el.searchInput.value); });
   el.searchInput.addEventListener("input", () => {
     const val = el.searchInput.value;
+    el.btnSearchClear?.classList.toggle("hidden", !val.length);
     clearTimeout(state.suggestTimer);
     if (!val.trim() || extractVideoId(val)) { hideSuggestions(); return; }
     state.suggestTimer = setTimeout(async () => {
@@ -2066,6 +2207,13 @@
     }, 220);
   });
   el.searchInput.addEventListener("blur", () => setTimeout(hideSuggestions, 150));
+
+  // 데스크톱 좌측 YouTube Web 사이드바 이벤트
+  el.sideHome?.addEventListener("click", () => { window.scrollTo(0, 0); loadTopicFeed("TRENDING"); });
+  el.sideMusic?.addEventListener("click", () => { window.scrollTo(0, 0); loadTopicFeed("MUSIC"); });
+  el.sideFav?.addEventListener("click", () => { window.scrollTo(0, 0); openLibraryMode("FAVORITES"); });
+  el.sideHistory?.addEventListener("click", () => { window.scrollTo(0, 0); openLibraryMode("HISTORY"); });
+  el.sideSettings?.addEventListener("click", toggleSettingsModal);
 
   function toggleSettingsModal() {
     const willOpen = el.settingsModal.classList.contains("hidden");
@@ -2095,6 +2243,17 @@
   // 시청 화면 컨트롤
   el.btnMinimize.addEventListener("click", minimizeVideo);
   el.miniRestoreArea.addEventListener("click", restoreVideo);
+  el.btnMiniPlay?.addEventListener("click", () => {
+    const media = state.audioOnly ? el.nativeAudio : el.nativeVideo;
+    if (!media) return;
+    if (media.paused) {
+      media.play().catch(() => {});
+      if (state.isDualSync && !state.audioOnly) el.nativeAudio.play().catch(() => {});
+    } else {
+      media.pause();
+      if (state.isDualSync) el.nativeAudio.pause();
+    }
+  });
   el.btnMiniRestore.addEventListener("click", restoreVideo);
   el.btnMiniClose.addEventListener("click", closeVideo);
 
@@ -2128,7 +2287,7 @@
 
   el.watchDescBox.addEventListener("click", () => {
     const collapsed = el.watchDesc.classList.toggle("collapsed");
-    el.btnToggleDesc.textContent = collapsed ? "▼" : "▲";
+    el.btnToggleDesc.textContent = collapsed ? "더보기" : "간략히";
   });
 
   el.btnModeToggle.addEventListener("click", () => {
@@ -2310,15 +2469,21 @@
     const added = more.filter((v) => !seen.has(v.videoId));
     if (added.length) {
       state.relatedVideos.push(...added);
-      renderGrid(el.relatedGrid, added, true);
+      renderRelatedList(added, true);
     }
   });
 
-  // 미니 플레이어 진행률 동기화 (네이티브 스트림 재생 시)
+  // 미니 플레이어 진행률 및 이어보기 위치 저장
   function syncMiniProgress(media) {
     if (media.duration && Number.isFinite(media.duration) && media.duration > 0) {
       el.miniProgressFill.style.width = `${Math.min(100, (media.currentTime / media.duration) * 100)}%`;
+      if (state.selectedVideo?.videoId) {
+        saveVideoProgress(state.selectedVideo.videoId, media.currentTime, media.duration);
+      }
     }
+  }
+  function updateMiniPlayBtn(isPlaying) {
+    if (el.btnMiniPlay) el.btnMiniPlay.textContent = isPlaying ? "⏸" : "▶";
   }
   let lastDualSyncAt = 0;
   el.nativeVideo.addEventListener("timeupdate", () => {
@@ -2342,6 +2507,7 @@
     }
   });
   el.nativeVideo.addEventListener("play", () => {
+    updateMiniPlayBtn(true);
     if (state.isDualSync) {
       if (Math.abs(el.nativeVideo.currentTime - el.nativeAudio.currentTime) > 0.3) {
         el.nativeAudio.currentTime = el.nativeVideo.currentTime;
@@ -2350,6 +2516,7 @@
     }
   });
   el.nativeVideo.addEventListener("pause", () => {
+    updateMiniPlayBtn(false);
     if (state.isDualSync) el.nativeAudio.pause();
   });
   el.nativeVideo.addEventListener("seeking", () => {
@@ -2363,6 +2530,12 @@
   });
   el.nativeVideo.addEventListener("ratechange", () => {
     if (state.isDualSync) el.nativeAudio.playbackRate = el.nativeVideo.playbackRate;
+  });
+  el.nativeAudio.addEventListener("play", () => {
+    if (state.audioOnly) updateMiniPlayBtn(true);
+  });
+  el.nativeAudio.addEventListener("pause", () => {
+    if (state.audioOnly) updateMiniPlayBtn(false);
   });
   el.nativeAudio.addEventListener("timeupdate", () => {
     if (state.audioOnly) syncMiniProgress(el.nativeAudio);
@@ -2399,8 +2572,14 @@
     const typing = document.activeElement?.tagName === "INPUT";
     if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (!typing && e.key === "/")) {
       e.preventDefault();
-      if (el.searchBar.classList.contains("hidden")) toggleSearchBar();
-      else el.searchInput.focus();
+      if (window.innerWidth >= 769) {
+        el.searchInput.focus();
+        el.searchInput.select();
+      } else if (el.searchBar.classList.contains("hidden")) {
+        toggleSearchBar();
+      } else {
+        el.searchInput.focus();
+      }
       return;
     }
     if (e.key === "Escape") {
@@ -2453,7 +2632,14 @@
     } else if (k === "f") {
       e.preventDefault();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else el.playerFrame?.requestFullscreen?.().catch(() => {});
+      else el.playerStage?.requestFullscreen?.().catch(() => {});
+    } else if (e.key >= "0" && e.key <= "9" && Number.isFinite(media.duration) && media.duration > 0) {
+      e.preventDefault();
+      const pct = Number(e.key) * 10;
+      const t = media.duration * (pct / 100);
+      media.currentTime = t;
+      if (state.isDualSync && !state.audioOnly) el.nativeAudio.currentTime = t;
+      showOsd(`⏩ ${pct}% 위치로 이동`);
     }
   });
 
