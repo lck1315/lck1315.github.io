@@ -117,7 +117,8 @@
   const FEED_SUFFIXES = ["최신", "추천", "화제", "인기", "모음", "핵심", "하이라이트", "리뷰", "이슈"];
 
   const defaultSettings = {
-    themeMode: "DARK", // DARK | LIGHT
+    themeMode: "LIGHT", // LIGHT (기본 화이트) | DARK
+    themeLightDefaultApplied: true,
     accent: "SIGNAL_ORANGE",
     fontScale: "NORMAL",
     showTopicBar: true,
@@ -148,8 +149,16 @@
     } catch {}
   }
 
+  const savedSettingsRaw = loadJson(STORAGE_KEYS.SETTINGS, {});
+  const mergedSettings = { ...defaultSettings, ...savedSettingsRaw };
+  if (!savedSettingsRaw.themeLightDefaultApplied) {
+    mergedSettings.themeMode = "LIGHT";
+    mergedSettings.themeLightDefaultApplied = true;
+    saveJson(STORAGE_KEYS.SETTINGS, mergedSettings);
+  }
+
   const state = {
-    settings: { ...defaultSettings, ...loadJson(STORAGE_KEYS.SETTINGS, {}) },
+    settings: mergedSettings,
     favorites: loadJson(STORAGE_KEYS.FAVORITES, []),
     history: loadJson(STORAGE_KEYS.HISTORY, []),
     progressMap: loadJson(STORAGE_KEYS.PROGRESS, {}),
@@ -199,6 +208,8 @@
     adfreeStatusBadge: document.getElementById("adfree-status-badge"),
     sleepBadge: document.getElementById("sleep-badge"),
     btnSearchToggle: document.getElementById("btn-search-toggle"),
+    btnHeaderFav: document.getElementById("btn-header-fav"),
+    headerFavLabel: document.getElementById("header-fav-label"),
     btnThemeToggle: document.getElementById("btn-theme-toggle"),
     btnSheetTheme: document.getElementById("btn-sheet-theme"),
     btnTopFav: document.getElementById("btn-top-fav"),
@@ -287,7 +298,7 @@
   }
 
   function applyTheme() {
-    const mode = state.settings.themeMode === "LIGHT" ? "LIGHT" : "DARK";
+    const mode = state.settings.themeMode === "DARK" ? "DARK" : "LIGHT";
     document.body.dataset.theme = mode;
     document.body.dataset.accent = state.settings.accent || "SIGNAL_ORANGE";
     document.body.dataset.font = state.settings.fontScale || "NORMAL";
@@ -943,13 +954,13 @@
 
     el.topicBar.classList.toggle("hidden", isWatching || !state.settings.showTopicBar);
 
-    if (el.btnTopFav) {
-      el.btnTopFav.classList.toggle("active", state.libraryMode === "FAVORITES");
-    }
-    if (el.topFavLabel) {
-      const cnt = state.favorites.length;
-      el.topFavLabel.textContent = cnt > 0 ? `즐겨찾기 ${cnt}` : "즐겨찾기";
-    }
+    const favActive = !isWatching && state.libraryMode === "FAVORITES";
+    const favCnt = state.favorites.length;
+    const favText = favCnt > 0 ? `즐겨찾기 ${favCnt}` : "즐겨찾기";
+    if (el.btnTopFav) el.btnTopFav.classList.toggle("active", favActive);
+    if (el.topFavLabel) el.topFavLabel.textContent = favText;
+    if (el.btnHeaderFav) el.btnHeaderFav.classList.toggle("active", favActive);
+    if (el.headerFavLabel) el.headerFavLabel.textContent = favText;
 
     el.topicNav.querySelectorAll("button").forEach((btn) => {
       if (btn.dataset.topic) {
@@ -2157,9 +2168,9 @@
         <div class="setting-box"><div class="setting-title accent-label">단축키 안내</div><div class="setting-sub">Space / K : 재생·일시정지 · J / L / ← / → : ±10초 · 0~9 : 구간 이동 · M : 음소거 · F : 전체화면 · / 또는 Cmd+K : 검색 · Esc : 닫기/미니</div></div>
       `;
       const thg = document.getElementById("st-theme");
-      [["DARK", "🌙 다크"], ["LIGHT", "☀️ 화이트"]].forEach(([v, l]) => {
+      [["LIGHT", "☀️ 화이트"], ["DARK", "🌙 다크"]].forEach(([v, l]) => {
         const b = document.createElement("button");
-        b.className = `flat-chip-btn ${(state.settings.themeMode || "DARK") === v ? "active" : ""}`;
+        b.className = `flat-chip-btn ${(state.settings.themeMode || "LIGHT") === v ? "active" : ""}`;
         b.textContent = l;
         b.onclick = () => { state.settings.themeMode = v; saveSettings(); renderSettingsTab(); };
         thg.appendChild(b);
@@ -2202,6 +2213,7 @@
 
   el.brandHome.addEventListener("click", () => { window.scrollTo(0, 0); loadTopicFeed("TRENDING"); });
   el.btnTopFav?.addEventListener("click", () => { window.scrollTo(0, 0); openLibraryMode("FAVORITES"); });
+  el.btnHeaderFav?.addEventListener("click", () => { window.scrollTo(0, 0); openLibraryMode("FAVORITES"); });
   el.btnThemeToggle?.addEventListener("click", toggleThemeMode);
   el.btnSheetTheme?.addEventListener("click", toggleThemeMode);
   el.btnRefresh.addEventListener("click", refreshCurrentFeed);

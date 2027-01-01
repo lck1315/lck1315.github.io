@@ -336,6 +336,37 @@ button {
   border-color: var(--border-active);
 }
 
+/* 핸드폰/PC 모든 화면 최상단에 항상 고정 노출되는 ⭐ 즐겨찾기 알약 버튼 */
+.header-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--primary-container);
+  color: var(--text);
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.header-fav-btn .fav-star {
+  color: #ffb800;
+  font-size: 13px;
+  line-height: 1;
+}
+.header-fav-btn:hover,
+.header-fav-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+.header-fav-btn:hover .fav-star,
+.header-fav-btn.active .fav-star {
+  color: #ffffff;
+}
+
 .yt-icon-btn {
   width: 36px;
   height: 36px;
@@ -1472,8 +1503,14 @@ video::cue {
 }
 
 @media (max-width: 480px) {
+  .yt-header { padding: env(safe-area-inset-top, 0px) 8px 0; gap: 6px; }
+  .yt-brand-text { font-size: 15.5px; }
+  .yt-brand-region { display: none; }
+  .yt-header-right { gap: 4px; }
+  .yt-icon-btn { width: 32px; height: 32px; border-radius: 10px; }
+  .header-fav-btn { padding: 5px 9px; font-size: 11.5px; }
+  .yt-theme-pill { padding: 5px 8px; font-size: 11px; }
   .feed-grid { grid-template-columns: 1fr; gap: 12px; }
   .watch-title { font-size: calc(17px * var(--font-scale)); }
   .adblock-pill { display: none; }
-  .yt-theme-pill { padding: 5px 9px; font-size: 11px; }
 }
