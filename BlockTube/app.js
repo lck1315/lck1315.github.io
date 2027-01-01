@@ -112,6 +112,20 @@
     "최신 게임 리뷰",
     "경제 재테크 최신",
     "여행 맛집 추천 영상",
+    "최신 영화 리뷰 요약",
+    "한국 스포츠 하이라이트",
+    "자동차 신차 리뷰 시승기",
+    "요리 레시피 자취 꿀팁",
+    "세계 역사 미스터리 다큐",
+    "최신 KPOP 라이브 무대",
+    "반려동물 힐링 영상",
+    "우주 천문학 최신 발견",
+    "캠핑 차박 브이로그",
+    "인기 토크쇼 인터뷰",
+    "AI 신기술 트렌드 정리",
+    "국내 여행 숨은 명소",
+    "클래식 재즈 카페 음악",
+    "건강 운동 홈트레이닝",
   ];
 
   const FEED_SUFFIXES = ["최신", "추천", "화제", "인기", "모음", "핵심", "하이라이트", "리뷰", "이슈"];
@@ -194,6 +208,7 @@
     captionBlobUrl: null,
     streamCache: new Map(), // videoId -> { ts, data }
     prefetchInFlight: new Set(),
+    seenFeedIds: new Set(),
   };
 
   state.activeTopic = state.settings.defaultTopic || "TRENDING";
@@ -267,6 +282,7 @@
     btnMoreRelated: document.getElementById("btn-more-related"),
     miniBar: document.getElementById("mini-bar"),
     miniProgressFill: document.getElementById("mini-progress-fill"),
+    miniVideoSlot: document.getElementById("mini-video-slot"),
     miniThumb: document.getElementById("mini-thumb"),
     miniRestoreArea: document.getElementById("mini-restore-area"),
     miniTitle: document.getElementById("mini-title"),
@@ -606,45 +622,7 @@
 
   async function apiFetchSearch(query) {
     const q = encodeURIComponent(query.trim());
-    // 한국어 로케일 우선 (유튜브 영어 자동 번역 제목 방지): Invidious hl=ko&region=KR 우선 시도 후 Piped 폴백
-    if (state.settings.audioLanguage !== "ENGLISH") {
-      for (const base of state.invidiousApis) {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 5000);
-        try {
-          const res = await fetch(`${base}/api/v1/search?q=${q}&type=video&region=KR&hl=ko`, {
-            signal: ctrl.signal,
-          });
-          clearTimeout(timer);
-          if (!res.ok) continue;
-          const arr = await res.json();
-          if (Array.isArray(arr) && arr.length) {
-            return arr
-              .filter((it) => it && it.videoId)
-              .map((it) => {
-                const durSec = Number(it.lengthSeconds);
-                const isLive = Boolean(it.liveNow) || !Number.isFinite(durSec) || durSec <= 0;
-                const pub = localizePublishedText(it.publishedText || (it.published ? formatElapsedFromEpoch(it.published * 1000) : ""));
-                return {
-                  videoId: it.videoId,
-                  title: it.title || "제목 없음",
-                  channelName: localizeChannelName(it.author || "YouTube"),
-                  channelAvatarUrl: "",
-                  viewCountText: formatKoreanViews(it.viewCount || it.viewCountText),
-                  publishedTimeText: pub || (isLive ? "실시간" : ""),
-                  uploadDateText: estimateUploadDate(pub, it.published || 0),
-                  durationText: isLive ? "LIVE" : formatDuration(durSec),
-                  isLive,
-                  thumbnailUrl: ytThumbUrl(it.videoId),
-                };
-              });
-          }
-        } catch {
-          clearTimeout(timer);
-        }
-      }
-    }
-
+    // 검색/피드는 Piped API 전담 (Invidious는 영상 스트림 전용으로 보호해 429 차단 및 버벅임 원천 방지)
     const data = await fetchPipedJson(`/search?q=${q}&filter=videos&region=KR&hl=ko`);
     const arr = Array.isArray(data) ? data : data?.items;
     if (Array.isArray(arr)) {
@@ -925,7 +903,8 @@
           .filter((c) => c && c.url);
 
         const audioUrl = chosenAudio ? chosenAudio.url : null;
-        const preferMuxedDirectly = Boolean(fallbackMuxedUrl) && (muxedHeight >= 720 || !preferredDash || !audioUrl);
+        // 버벅임/429 방지 & 즉시 재생: 통합 MP4 단일 스트림이 있으면 최우선 재생 (고화질은 화질 버튼으로 선택)
+        const preferMuxedDirectly = Boolean(fallbackMuxedUrl);
         const muxedUrl = preferMuxedDirectly ? fallbackMuxedUrl : (preferredDash ? preferredDash.url : fallbackMuxedUrl);
         const isMuxed = preferMuxedDirectly || (!preferredDash && Boolean(fallbackMuxedUrl));
 
@@ -1201,8 +1180,8 @@
       state.prefetchInFlight.add(video.videoId);
       apiFetchServerlessInvidiousStream(video.videoId).finally(() => state.prefetchInFlight.delete(video.videoId));
     };
+    // mouseenter 무분별한 프리페치는 공개 프록시 429 차단을 유발하므로 실제 누르는 순간(pointerdown)만 1회 프리페치
     card.addEventListener("pointerdown", warmUp, { passive: true });
-    card.addEventListener("mouseenter", warmUp, { passive: true });
     card.addEventListener("click", () => openVideo(video));
   }
 
@@ -1503,77 +1482,110 @@
   }
 
   async function refreshCurrentFeed() {
+    // 시청 화면에서 새로고침 버튼을 누르면 현재 영상을 캐시 비우고 즉시 재연결
+    if (!el.watchView.classList.contains("hidden") && state.selectedVideo) {
+      state.streamCache.delete(state.selectedVideo.videoId);
+      showOsd("↻ 영상 스트림 다시 연결 중...");
+      openVideo(state.selectedVideo);
+      return;
+    }
     if (state.libraryMode !== "NONE") {
       openLibraryMode(state.libraryMode);
       return;
     }
 
-    const prevIds = new Set(state.feedVideos.map((v) => v.videoId));
+    for (const v of state.feedVideos) {
+      if (v?.videoId) state.seenFeedIds.add(v.videoId);
+    }
+    if (state.seenFeedIds.size > 320) {
+      state.seenFeedIds = new Set(Array.from(state.seenFeedIds).slice(-160));
+    }
+
+    const prevIds = new Set(state.seenFeedIds);
     const token = ++state.feedToken;
     state.feedMoreStep = 0;
-    showOsd("🔄 새로운 영상으로 업데이트 중...");
+    el.btnRefresh?.classList.add("spinning");
+    showFeedSkeleton(12);
+    showOsd("🔄 새로운 영상 목록 불러오는 중...");
 
     let items = [];
-    if (state.searchQuery) {
-      const key = `SEARCH:${state.searchQuery}`;
-      const step = ((state.topicRefreshIdx[key] || 0) + 1) % (FEED_SUFFIXES.length + 1);
-      state.topicRefreshIdx[key] = step;
-      const q = step === 0 ? state.searchQuery : `${state.searchQuery} ${FEED_SUFFIXES[step - 1]}`;
-      items = await apiFetchSearch(q);
-    } else if (state.activeTopic === "TRENDING") {
-      state.trendingRefreshIdx = (state.trendingRefreshIdx + 1) % (TRENDING_DIVERSE_QUERIES.length + 1);
-      const raw =
-        state.trendingRefreshIdx === 0
-          ? await apiFetchTrending()
-          : await apiFetchSearch(TRENDING_DIVERSE_QUERIES[state.trendingRefreshIdx - 1]);
-      items = raw.filter((v) => !v.isLive);
-    } else {
-      const isMusic = state.activeTopic === "MUSIC";
-      const key = isMusic ? `MUSIC:${state.activeMusicGenre}` : state.activeTopic;
-      const queryPool = isMusic
-        ? MUSIC_GENRE_REFRESH_QUERIES[state.activeMusicGenre] || MUSIC_GENRE_REFRESH_QUERIES.ALL
-        : TOPIC_REFRESH_QUERIES[state.activeTopic] || [];
-      const fallbackBase = isMusic
-        ? (MUSIC_GENRES.find((g) => g.id === state.activeMusicGenre) || MUSIC_GENRES[0]).query
-        : (TOPICS.find((t) => t.id === state.activeTopic) || TOPICS[0]).query;
-
-      let bestOrdered = [];
-      let bestUnseenCount = -1;
-      const maxAttempts = Math.min(3, Math.max(2, queryPool.length));
-
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const poolLen = queryPool.length || FEED_SUFFIXES.length;
-        const step = ((state.topicRefreshIdx[key] || 0) + 1) % poolLen;
+    try {
+      if (state.searchQuery) {
+        const key = `SEARCH:${state.searchQuery}`;
+        const step = ((state.topicRefreshIdx[key] || 0) + 1) % (FEED_SUFFIXES.length + 1);
         state.topicRefreshIdx[key] = step;
-        const query = queryPool.length ? queryPool[step] : `${fallbackBase} ${FEED_SUFFIXES[step]}`;
-        const fetched = (await apiFetchSearch(query)).filter((v) => !v.isLive);
-        if (token !== state.feedToken) return;
-        const unseen = fetched.filter((v) => !prevIds.has(v.videoId));
-        const rest = fetched.filter((v) => prevIds.has(v.videoId));
-        const combined = [...unseen, ...rest];
-        if (unseen.length > bestUnseenCount) {
-          bestUnseenCount = unseen.length;
-          bestOrdered = combined;
+        const q = step === 0 ? state.searchQuery : `${state.searchQuery} ${FEED_SUFFIXES[step - 1]}`;
+        items = await apiFetchSearch(q);
+      } else if (state.activeTopic === "TRENDING") {
+        let bestFresh = [];
+        let bestAll = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const jump = 1 + Math.floor(Math.random() * 3);
+          state.trendingRefreshIdx = (state.trendingRefreshIdx + jump) % TRENDING_DIVERSE_QUERIES.length;
+          const q = TRENDING_DIVERSE_QUERIES[state.trendingRefreshIdx];
+          const fetched = (await apiFetchSearch(q)).filter((v) => !v.isLive);
+          if (token !== state.feedToken) return;
+          const unseen = fetched.filter((v) => !prevIds.has(v.videoId));
+          if (unseen.length > bestFresh.length) {
+            bestFresh = unseen;
+            bestAll = fetched;
+          }
+          if (unseen.length >= 10) break;
         }
-        if (unseen.length >= 8) break;
+        items = bestFresh.length ? [...bestFresh, ...bestAll.filter((v) => !bestFresh.some((u) => u.videoId === v.videoId))] : bestAll;
+      } else {
+        const isMusic = state.activeTopic === "MUSIC";
+        const key = isMusic ? `MUSIC:${state.activeMusicGenre}` : state.activeTopic;
+        const queryPool = isMusic
+          ? MUSIC_GENRE_REFRESH_QUERIES[state.activeMusicGenre] || MUSIC_GENRE_REFRESH_QUERIES.ALL
+          : TOPIC_REFRESH_QUERIES[state.activeTopic] || [];
+        const fallbackBase = isMusic
+          ? (MUSIC_GENRES.find((g) => g.id === state.activeMusicGenre) || MUSIC_GENRES[0]).query
+          : (TOPICS.find((t) => t.id === state.activeTopic) || TOPICS[0]).query;
+
+        let bestOrdered = [];
+        let bestUnseenCount = -1;
+        const maxAttempts = Math.min(3, Math.max(2, queryPool.length));
+
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          const poolLen = queryPool.length || FEED_SUFFIXES.length;
+          const step = ((state.topicRefreshIdx[key] || 0) + 1) % poolLen;
+          state.topicRefreshIdx[key] = step;
+          const query = queryPool.length ? queryPool[step] : `${fallbackBase} ${FEED_SUFFIXES[step]}`;
+          const fetched = (await apiFetchSearch(query)).filter((v) => !v.isLive);
+          if (token !== state.feedToken) return;
+          const unseen = fetched.filter((v) => !prevIds.has(v.videoId));
+          const rest = fetched.filter((v) => prevIds.has(v.videoId));
+          const combined = [...unseen, ...rest];
+          if (unseen.length > bestUnseenCount) {
+            bestUnseenCount = unseen.length;
+            bestOrdered = combined;
+          }
+          if (unseen.length >= 10) break;
+        }
+        items = bestOrdered;
       }
-      items = bestOrdered;
+    } finally {
+      el.btnRefresh?.classList.remove("spinning");
     }
 
     if (token !== state.feedToken) return;
     if (!items.length) {
-      showOsd("새 영상을 불러오지 못했습니다. 다시 눌러주세요");
+      showFeedMessage("새 영상을 불러오지 못했습니다. 새로고침을 다시 눌러주세요.");
       return;
     }
     const fresh = items.filter((v) => !prevIds.has(v.videoId));
     const rest = items.filter((v) => prevIds.has(v.videoId));
     const ordered = fresh.length ? [...fresh, ...rest] : items;
+    for (const v of ordered) {
+      if (v?.videoId) state.seenFeedIds.add(v.videoId);
+    }
     state.feedVideos = ordered;
     el.feedStatus.classList.add("hidden");
     el.btnLoadMore.classList.remove("hidden");
     renderGrid(el.feedGrid, ordered, false);
     window.scrollTo(0, 0);
-    if (fresh.length) showOsd(`✨ 새로운 영상 ${fresh.length}개 업데이트!`);
+    showOsd(fresh.length ? `✨ 새 영상 ${fresh.length}개로 새로고침 완료!` : "✨ 목록 새로고침 완료");
   }
 
   function openLibraryMode(mode) {
@@ -2032,10 +2044,17 @@
     el.relatedGrid.innerHTML = "";
 
     const token = ++state.videoToken;
+    mountVideoToStage();
     stopAllMedia();
     unlockMediaElements();
     el.ytIframe.classList.add("hidden");
-    el.playerLoading.textContent = "🛡 무광고 스트림 연결 중...";
+    const posterUrl = video.videoId ? ytThumbUrl(video.videoId) : video.thumbnailUrl;
+    el.playerLoading.style.backgroundImage = posterUrl
+      ? `linear-gradient(rgba(0,0,0,0.52), rgba(0,0,0,0.52)), url("${posterUrl}")`
+      : "";
+    el.playerLoading.style.backgroundSize = "cover";
+    el.playerLoading.style.backgroundPosition = "center";
+    el.playerLoading.textContent = "🛡 무광고 영상 즉시 연결 중...";
     el.playerLoading.classList.remove("hidden");
 
     if (!state.useNativeStream && !state.audioOnly) {
@@ -2130,6 +2149,35 @@
     });
   }
 
+  function mountVideoToMini() {
+    if (!el.miniVideoSlot || state.audioOnly) {
+      el.miniThumb?.classList.remove("hidden");
+      return;
+    }
+    if (!el.nativeVideo.classList.contains("hidden")) {
+      el.miniThumb?.classList.add("hidden");
+      el.nativeVideo.controls = false;
+      el.miniVideoSlot.appendChild(el.nativeVideo);
+    } else if (!el.ytIframe.classList.contains("hidden")) {
+      el.miniThumb?.classList.add("hidden");
+      el.miniVideoSlot.appendChild(el.ytIframe);
+    } else {
+      el.miniThumb?.classList.remove("hidden");
+    }
+  }
+
+  function mountVideoToStage() {
+    if (!el.playerStage) return;
+    if (el.nativeVideo.parentElement !== el.playerStage) {
+      el.playerStage.insertBefore(el.nativeVideo, el.audioOnlyStage);
+    }
+    el.nativeVideo.controls = true;
+    if (el.ytIframe.parentElement !== el.playerStage) {
+      el.playerStage.insertBefore(el.ytIframe, el.nativeVideo);
+    }
+    el.miniThumb?.classList.remove("hidden");
+  }
+
   function minimizeVideo() {
     if (!state.selectedVideo) {
       el.watchView.classList.add("hidden");
@@ -2141,13 +2189,18 @@
     el.watchView.classList.add("hidden");
     el.feedView.classList.remove("hidden");
     updateBarsUI();
-    if (state.settings.backgroundPlay) el.miniBar.classList.remove("hidden");
-    else closeVideo();
+    if (state.settings.backgroundPlay) {
+      el.miniBar.classList.remove("hidden");
+      mountVideoToMini();
+    } else {
+      closeVideo();
+    }
   }
 
   function restoreVideo() {
     if (!state.selectedVideo) return;
     state.isMinimized = false;
+    mountVideoToStage();
     el.miniBar.classList.add("hidden");
     el.feedView.classList.add("hidden");
     el.watchView.classList.remove("hidden");
@@ -2156,6 +2209,7 @@
   }
 
   function closeVideo() {
+    mountVideoToStage();
     stopAllMedia();
     state.selectedVideo = null;
     state.isMinimized = false;
@@ -2438,6 +2492,7 @@
 
   // 시청 화면 컨트롤
   el.btnMinimize.addEventListener("click", minimizeVideo);
+  el.miniVideoSlot?.addEventListener("click", restoreVideo);
   el.miniRestoreArea.addEventListener("click", restoreVideo);
   el.btnMiniPlay?.addEventListener("click", () => {
     const media = state.audioOnly ? el.nativeAudio : el.nativeVideo;

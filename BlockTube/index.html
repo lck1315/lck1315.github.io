@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
   <link rel="apple-touch-icon" href="./icon.png" />
-  <link rel="stylesheet" href="./style.css?v=20270101_3" />
+  <link rel="stylesheet" href="./style.css?v=20270101_4" />
 </head>
 <body data-accent="SIGNAL_ORANGE" data-font="NORMAL" data-theme="LIGHT">
   <div id="app">
@@ -213,18 +213,24 @@
       </div>
     </div>
 
-    <!-- 7. 미니 플레이어 바 (데스크톱 우측 하단 플로팅 / 모바일 하단 도킹) -->
+    <!-- 7. 실시간 라이브 영상 미니 플레이어 (데스크톱 큰 16:9 플로팅 / 모바일 152x86 큰 라이브 영상) -->
     <div id="mini-bar" class="mini-bar hidden">
       <div class="mini-progress-track"><div id="mini-progress-fill" class="mini-progress-fill"></div></div>
       <div class="mini-bar-inner">
-        <img id="mini-thumb" class="mini-thumb" alt="" />
-        <div class="mini-info" id="mini-restore-area">
-          <div id="mini-title" class="mini-title"></div>
-          <div id="mini-channel" class="mini-channel"></div>
+        <div id="mini-video-slot" class="mini-video-slot" title="눌러서 전체 시청 화면으로 확대">
+          <img id="mini-thumb" class="mini-thumb" alt="" />
         </div>
-        <button id="btn-mini-play" class="yt-icon-btn" title="재생/일시정지">⏸</button>
-        <button id="btn-mini-restore" class="yt-icon-btn" title="영상 확대">▲</button>
-        <button id="btn-mini-close" class="yt-icon-btn" title="닫기">✕</button>
+        <div class="mini-controls-row">
+          <div class="mini-info" id="mini-restore-area">
+            <div id="mini-title" class="mini-title"></div>
+            <div id="mini-channel" class="mini-channel"></div>
+          </div>
+          <div class="mini-btn-group">
+            <button id="btn-mini-play" class="yt-icon-btn" title="재생/일시정지">⏸</button>
+            <button id="btn-mini-restore" class="yt-icon-btn" title="영상 확대">▲</button>
+            <button id="btn-mini-close" class="yt-icon-btn" title="닫기">✕</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -298,6 +304,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20270101_3"></script>
+  <script src="./app.js?v=20270101_4"></script>
 </body>
 </html>
