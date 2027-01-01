@@ -209,6 +209,7 @@
     streamCache: new Map(), // videoId -> { ts, data }
     prefetchInFlight: new Set(),
     seenFeedIds: new Set(),
+    wantsPlaying: false,
   };
 
   state.activeTopic = state.settings.defaultTopic || "TRENDING";
@@ -268,6 +269,7 @@
     btnSpeed: document.getElementById("btn-speed"),
     btnModeToggle: document.getElementById("btn-mode-toggle"),
     btnCopyLink: document.getElementById("btn-copy-link"),
+    btnPip: document.getElementById("btn-pip"),
     btnMinimize: document.getElementById("btn-minimize"),
     watchTitle: document.getElementById("watch-title"),
     btnToggleFav: document.getElementById("btn-toggle-fav"),
@@ -1874,6 +1876,11 @@
         return;
       }
       if (mediaEl.ended) return;
+      // 다른 창/탭(백그라운드)에서는 크롬 타이머 스로틀링으로 오판하지 않도록 워치독 일시 보류
+      if (document.hidden) {
+        stalledTicks = 0;
+        return;
+      }
       const cur = Number.isFinite(mediaEl.currentTime) ? mediaEl.currentTime : 0;
       if (cur > lastTime + 0.05) {
         lastTime = cur;
@@ -2042,6 +2049,8 @@
     el.miniTitle.textContent = video.title;
     el.miniChannel.textContent = video.channelName;
     el.relatedGrid.innerHTML = "";
+    state.wantsPlaying = true;
+    updateMediaSession(video);
 
     const token = ++state.videoToken;
     mountVideoToStage();
@@ -2491,6 +2500,102 @@
   el.botSettings.addEventListener("click", toggleSettingsModal);
 
   // 시청 화면 컨트롤
+  async function togglePictureInPicture() {
+    if (state.audioOnly) {
+      showOsd("🎧 오디오 전용 모드에서는 화면을 옮겨도 소리가 계속 재생됩니다");
+      return;
+    }
+    const v = el.nativeVideo;
+    if (!v || v.classList.contains("hidden")) {
+      showOsd("영상이 재생된 후 PIP를 사용할 수 있습니다");
+      return;
+    }
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        showOsd("📺 PIP 모드 종료");
+      } else if (typeof v.requestPictureInPicture === "function") {
+        await v.requestPictureInPicture();
+        showOsd("📺 PIP 팝업 활성화 — 다른 창에서도 계속 재생됩니다");
+      } else if (typeof v.webkitSetPresentationMode === "function") {
+        const next = v.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture";
+        v.webkitSetPresentationMode(next);
+        showOsd(next === "picture-in-picture" ? "📺 PIP 팝업 활성화" : "📺 PIP 모드 종료");
+      } else {
+        showOsd("이 브라우저는 PIP 팝업을 지원하지 않습니다");
+      }
+    } catch {
+      showOsd("영상 재생 시작 후 PIP 버튼을 다시 눌러주세요");
+    }
+  }
+
+  function updateMediaSession(video) {
+    if (!("mediaSession" in navigator) || !video) return;
+    try {
+      const thumb = video.videoId ? ytThumbUrl(video.videoId) : video.thumbnailUrl;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: video.title || "BlockTube",
+        artist: video.channelName || "YouTube",
+        album: "BlockTube",
+        artwork: thumb ? [{ src: thumb, sizes: "480x360", type: "image/jpeg" }] : [],
+      });
+      const getMedia = () => (state.audioOnly ? el.nativeAudio : el.nativeVideo);
+      navigator.mediaSession.setActionHandler("play", () => {
+        state.wantsPlaying = true;
+        const m = getMedia();
+        m?.play?.().catch(() => {});
+        if (state.isDualSync && !state.audioOnly) el.nativeAudio.play().catch(() => {});
+      });
+      navigator.mediaSession.setActionHandler("pause", () => {
+        state.wantsPlaying = false;
+        getMedia()?.pause?.();
+        if (state.isDualSync) el.nativeAudio.pause();
+      });
+      navigator.mediaSession.setActionHandler("seekbackward", () => {
+        const m = getMedia();
+        if (!m) return;
+        const t = Math.max(0, (m.currentTime || 0) - 10);
+        m.currentTime = t;
+        if (state.isDualSync && !state.audioOnly) el.nativeAudio.currentTime = t;
+      });
+      navigator.mediaSession.setActionHandler("seekforward", () => {
+        const m = getMedia();
+        if (!m) return;
+        const dur = Number.isFinite(m.duration) ? m.duration : (m.currentTime || 0) + 10;
+        const t = Math.min(dur, (m.currentTime || 0) + 10);
+        m.currentTime = t;
+        if (state.isDualSync && !state.audioOnly) el.nativeAudio.currentTime = t;
+      });
+      navigator.mediaSession.setActionHandler("nexttrack", () => {
+        const next = state.relatedVideos.find((v) => v.videoId !== state.selectedVideo?.videoId);
+        if (next) openVideo(next);
+      });
+    } catch {}
+  }
+
+  function keepPlayingInBackground() {
+    if (!state.settings.backgroundPlay || !state.selectedVideo || !state.wantsPlaying) return;
+    const media = state.audioOnly ? el.nativeAudio : el.nativeVideo;
+    if (!media || media.ended || !media.src) return;
+    [120, 450].forEach((ms) => {
+      setTimeout(() => {
+        if (!state.wantsPlaying || !state.selectedVideo) return;
+        if (media.paused && !media.ended) {
+          media.play().catch(() => {});
+          if (state.isDualSync && !state.audioOnly && el.nativeAudio.paused) {
+            el.nativeAudio.play().catch(() => {});
+          }
+        }
+      }, ms);
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) keepPlayingInBackground();
+  });
+  window.addEventListener("blur", keepPlayingInBackground);
+
+  el.btnPip?.addEventListener("click", togglePictureInPicture);
   el.btnMinimize.addEventListener("click", minimizeVideo);
   el.miniVideoSlot?.addEventListener("click", restoreVideo);
   el.miniRestoreArea.addEventListener("click", restoreVideo);
@@ -2759,7 +2864,9 @@
     }
   });
   el.nativeVideo.addEventListener("play", () => {
+    state.wantsPlaying = true;
     updateMiniPlayBtn(true);
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
     if (state.isDualSync) {
       if (Math.abs(el.nativeVideo.currentTime - el.nativeAudio.currentTime) > 0.3) {
         el.nativeAudio.currentTime = el.nativeVideo.currentTime;
@@ -2768,7 +2875,14 @@
     }
   });
   el.nativeVideo.addEventListener("pause", () => {
+    // 화면이 보이는 상태에서 사용자가 직접 멈춘 경우에만 wantsPlaying=false (백그라운드 강제 멈춤은 자동 복구)
+    if (!document.hidden && !el.nativeVideo.ended) {
+      state.wantsPlaying = false;
+    } else if (document.hidden && state.settings.backgroundPlay && state.wantsPlaying && !el.nativeVideo.ended) {
+      keepPlayingInBackground();
+    }
     updateMiniPlayBtn(false);
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
     if (state.isDualSync) el.nativeAudio.pause();
   });
   el.nativeVideo.addEventListener("seeking", () => {
@@ -2784,10 +2898,21 @@
     if (state.isDualSync) el.nativeAudio.playbackRate = el.nativeVideo.playbackRate;
   });
   el.nativeAudio.addEventListener("play", () => {
-    if (state.audioOnly) updateMiniPlayBtn(true);
+    if (state.audioOnly) {
+      state.wantsPlaying = true;
+      updateMiniPlayBtn(true);
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+    }
   });
   el.nativeAudio.addEventListener("pause", () => {
-    if (state.audioOnly) updateMiniPlayBtn(false);
+    if (state.audioOnly) {
+      if (!document.hidden && !el.nativeAudio.ended) state.wantsPlaying = false;
+      else if (document.hidden && state.settings.backgroundPlay && state.wantsPlaying && !el.nativeAudio.ended) {
+        keepPlayingInBackground();
+      }
+      updateMiniPlayBtn(false);
+      if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    }
   });
   el.nativeAudio.addEventListener("timeupdate", () => {
     if (state.audioOnly) syncMiniProgress(el.nativeAudio);
