@@ -352,15 +352,115 @@
   }
 
   function formatKoreanViews(n) {
-    const num = Number(n);
-    if (!Number.isFinite(num) || num <= 0) return "";
+    let num = Number(n);
+    if (!Number.isFinite(num) || num <= 0) {
+      const s = String(n || "").replace(/,/g, "").trim();
+      const m = s.match(/([\d.]+)\s*([KMBkmb])?/);
+      if (!m) return "";
+      num = parseFloat(m[1]);
+      if (!Number.isFinite(num) || num <= 0) return "";
+      const unit = (m[2] || "").toUpperCase();
+      if (unit === "K") num *= 1_000;
+      else if (unit === "M") num *= 1_000_000;
+      else if (unit === "B") num *= 1_000_000_000;
+    }
     if (num >= 100_000_000) return `조회수 ${(num / 100_000_000).toFixed(1)}억회`;
     if (num >= 10_000) {
       const v = num / 10_000;
       return v >= 10 ? `조회수 ${Math.floor(v)}만회` : `조회수 ${v.toFixed(1)}만회`;
     }
     if (num >= 1000) return `조회수 ${(num / 1000).toFixed(1)}천회`;
-    return `조회수 ${num}회`;
+    return `조회수 ${Math.floor(num)}회`;
+  }
+
+  function localizePublishedText(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/[가-힣]/.test(s)) return s;
+    const low = s.toLowerCase();
+    if (low.includes("just now") || low.includes("today")) return "방금 전";
+    if (low.includes("yesterday")) return "어제";
+    const m = low.match(/(\d+)\s*(second|minute|hour|day|week|month|year)/);
+    if (!m) return s;
+    const n = m[1];
+    const unit = m[2];
+    if (unit === "second") return `${n}초 전`;
+    if (unit === "minute") return `${n}분 전`;
+    if (unit === "hour") return `${n}시간 전`;
+    if (unit === "day") return `${n}일 전`;
+    if (unit === "week") return `${n}주 전`;
+    if (unit === "month") return `${n}개월 전`;
+    if (unit === "year") return `${n}년 전`;
+    return s;
+  }
+
+  function localizeChannelName(name) {
+    let s = String(name || "").trim();
+    if (!s) return "YouTube";
+    s = s.replace(/\s+and\s+(\d+)\s+more\b/gi, " 외 $1명");
+    s = s.replace(/\s+and\s+/g, " · ");
+    return s;
+  }
+
+  function localizeCaptionLabel(label, shortCode, isAuto) {
+    const langMap = {
+      ko: "한국어",
+      en: "영어",
+      ja: "일본어",
+      zh: "중국어",
+      es: "스페인어",
+      fr: "프랑스어",
+      de: "독일어",
+      vi: "베트남어",
+      th: "태국어",
+      id: "인도네시아어",
+      ru: "러시아어",
+    };
+    const base = langMap[shortCode] || String(label || shortCode || "자막").replace(/\s*\(auto-generated\)/i, "").trim();
+    return isAuto ? `${base} (자동 생성)` : base;
+  }
+
+  function htmlToPlainText(html) {
+    if (!html) return "";
+    const withBreaks = String(html)
+      .replace(/<\s*br\s*\/?>/gi, "\n")
+      .replace(/<\/\s*(p|div|li|h[1-6])\s*>/gi, "\n");
+    const tmp = document.createElement("div");
+    tmp.innerHTML = withBreaks;
+    return (tmp.textContent || tmp.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function looksMostlyEnglish(text) {
+    const s = String(text || "").trim();
+    if (s.length < 18) return false;
+    const koCount = (s.match(/[가-힣]/g) || []).length;
+    const enCount = (s.match(/[A-Za-z]/g) || []).length;
+    return enCount >= 16 && koCount * 4 < enCount;
+  }
+
+  const translationCache = new Map();
+  async function translateToKoreanIfNeeded(text) {
+    if (state.settings.audioLanguage === "ENGLISH") return null;
+    if (!looksMostlyEnglish(text)) return null;
+    const snippet = String(text).trim().slice(0, 480);
+    if (translationCache.has(snippet)) return translationCache.get(snippet);
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch(
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(snippet)}&langpair=en|ko`,
+        { signal: ctrl.signal }
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const translated = data?.responseData?.translatedText;
+      if (translated && /[가-힣]/.test(translated)) {
+        translationCache.set(snippet, translated);
+        return translated;
+      }
+    } catch {}
+    return null;
   }
 
   function extractVideoId(input) {
@@ -471,13 +571,13 @@
     const uploadedMs = Number(item.uploaded) > 0 ? Number(item.uploaded) : 0;
     const publishedTimeText =
       (uploadedMs > 0 ? formatElapsedFromEpoch(uploadedMs) : "") ||
-      item.uploadedDate ||
+      localizePublishedText(item.uploadedDate) ||
       (isLive ? "실시간" : "");
     const uploadDateText = estimateUploadDate(item.uploadedDate || publishedTimeText, uploadedMs);
     return {
       videoId,
       title: item.title || "제목 없음",
-      channelName: item.uploaderName || "YouTube",
+      channelName: localizeChannelName(item.uploaderName || "YouTube"),
       channelAvatarUrl: resolveAvatarUrl(item.uploaderAvatar || ""),
       viewCountText: item.views >= 0 ? formatKoreanViews(item.views) : "",
       publishedTimeText,
@@ -506,7 +606,46 @@
 
   async function apiFetchSearch(query) {
     const q = encodeURIComponent(query.trim());
-    const data = await fetchPipedJson(`/search?q=${q}&filter=videos`);
+    // 한국어 로케일 우선 (유튜브 영어 자동 번역 제목 방지): Invidious hl=ko&region=KR 우선 시도 후 Piped 폴백
+    if (state.settings.audioLanguage !== "ENGLISH") {
+      for (const base of state.invidiousApis) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        try {
+          const res = await fetch(`${base}/api/v1/search?q=${q}&type=video&region=KR&hl=ko`, {
+            signal: ctrl.signal,
+          });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+          const arr = await res.json();
+          if (Array.isArray(arr) && arr.length) {
+            return arr
+              .filter((it) => it && it.videoId)
+              .map((it) => {
+                const durSec = Number(it.lengthSeconds);
+                const isLive = Boolean(it.liveNow) || !Number.isFinite(durSec) || durSec <= 0;
+                const pub = localizePublishedText(it.publishedText || (it.published ? formatElapsedFromEpoch(it.published * 1000) : ""));
+                return {
+                  videoId: it.videoId,
+                  title: it.title || "제목 없음",
+                  channelName: localizeChannelName(it.author || "YouTube"),
+                  channelAvatarUrl: "",
+                  viewCountText: formatKoreanViews(it.viewCount || it.viewCountText),
+                  publishedTimeText: pub || (isLive ? "실시간" : ""),
+                  uploadDateText: estimateUploadDate(pub, it.published || 0),
+                  durationText: isLive ? "LIVE" : formatDuration(durSec),
+                  isLive,
+                  thumbnailUrl: ytThumbUrl(it.videoId),
+                };
+              });
+          }
+        } catch {
+          clearTimeout(timer);
+        }
+      }
+    }
+
+    const data = await fetchPipedJson(`/search?q=${q}&filter=videos&region=KR&hl=ko`);
     const arr = Array.isArray(data) ? data : data?.items;
     if (Array.isArray(arr)) {
       return arr
@@ -699,7 +838,8 @@
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 9000);
       try {
-        const res = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}?local=true`, {
+        const hlParam = state.settings.audioLanguage === "ENGLISH" ? "en&region=US" : "ko&region=KR";
+        const res = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}?local=true&hl=${hlParam}`, {
           signal: ctrl.signal,
         });
         clearTimeout(timer);
@@ -775,7 +915,7 @@
             const shortCode = code.split("-")[0];
             const isAuto = String(c.label || "").toLowerCase().includes("auto-generated");
             return {
-              label: c.label || code || "자막",
+              label: localizeCaptionLabel(c.label, shortCode, isAuto),
               languageCode: code,
               shortCode,
               isAuto,
@@ -798,10 +938,10 @@
                   ? {
                       videoId: rv.videoId,
                       title: rv.title || "제목 없음",
-                      channelName: rv.author || "YouTube",
+                      channelName: localizeChannelName(rv.author || "YouTube"),
                       channelAvatarUrl: "",
-                      viewCountText: rv.viewCount >= 0 ? formatKoreanViews(rv.viewCount) : (rv.viewCountText || ""),
-                      publishedTimeText: rv.publishedText || "",
+                      viewCountText: formatKoreanViews(rv.viewCount > 0 ? rv.viewCount : rv.viewCountText),
+                      publishedTimeText: localizePublishedText(rv.publishedText || ""),
                       uploadDateText: estimateUploadDate(rv.publishedText || "", rv.published || 0),
                       durationText: formatDuration(rv.lengthSeconds),
                       thumbnailUrl: ytThumbUrl(rv.videoId),
@@ -810,6 +950,10 @@
               )
               .filter(Boolean)
           : [];
+
+        const plainDesc = (d.description && String(d.description).trim())
+          ? String(d.description).trim()
+          : htmlToPlainText(d.descriptionHtml || "");
 
         const out = {
           isMuxed,
@@ -825,14 +969,14 @@
             ? preferredDash.label
             : (chosenMuxed ? `${chosenMuxed.resolution || "MP4"}` : "자동"),
           title: d.title || "",
-          channelName: d.author || "",
+          channelName: localizeChannelName(d.author || ""),
           channelAvatarUrl: Array.isArray(d.authorThumbnails) && d.authorThumbnails.length
             ? resolveAvatarUrl(d.authorThumbnails[d.authorThumbnails.length - 1].url || "")
             : "",
           viewCountText: formatKoreanViews(d.viewCount),
-          publishedTimeText: d.publishedText || "",
+          publishedTimeText: localizePublishedText(d.publishedText || ""),
           uploadDateText: estimateUploadDate(d.publishedText || "", d.published || 0),
-          description: d.description || "",
+          description: plainDesc,
           relatedVideos: related,
         };
         if (state.streamCache.size > 40) state.streamCache.clear();
@@ -1936,7 +2080,14 @@
       if (backendStream.viewCountText || backendStream.publishedTimeText || backendStream.uploadDateText) {
         el.watchMeta.textContent = buildMetaText(backendStream.viewCountText, backendStream.publishedTimeText, backendStream.uploadDateText);
       }
-      el.watchDesc.textContent = backendStream.description || "설명이 없습니다.";
+      const descText = backendStream.description || "설명이 없습니다.";
+      el.watchDesc.textContent = descText;
+      if (backendStream.description) {
+        translateToKoreanIfNeeded(backendStream.description).then((koDesc) => {
+          if (token !== state.videoToken || !koDesc) return;
+          el.watchDesc.textContent = `[🌐 한글 자동 번역]\n${koDesc}\n\n— 원문 —\n${backendStream.description}`;
+        });
+      }
       if (Array.isArray(backendStream.relatedVideos) && backendStream.relatedVideos.length) {
         state.relatedVideos = backendStream.relatedVideos;
         renderRelatedList(state.relatedVideos, false);
