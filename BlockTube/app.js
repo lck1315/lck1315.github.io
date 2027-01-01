@@ -6,6 +6,7 @@
     FAVORITES: "blocktube_web_favorites_v1",
     HISTORY: "blocktube_web_history_v1",
     PROGRESS: "blocktube_web_progress_v1",
+    TITLES: "blocktube_web_ko_titles_v1",
   };
 
   const DEFAULT_PIPED_APIS = [
@@ -457,6 +458,72 @@
   }
 
   const translationCache = new Map();
+  const originalTitleCache = loadJson(STORAGE_KEYS.TITLES, {});
+  const titleFixInFlight = new Map();
+
+  function saveOriginalTitleCache() {
+    const keys = Object.keys(originalTitleCache);
+    if (keys.length > 300) {
+      keys.slice(0, keys.length - 240).forEach((k) => delete originalTitleCache[k]);
+    }
+    saveJson(STORAGE_KEYS.TITLES, originalTitleCache);
+  }
+
+  async function resolveKoreanTitle(video) {
+    if (!video?.videoId || state.settings.audioLanguage === "ENGLISH") return null;
+    if (!looksMostlyEnglish(video.title)) return null;
+    const vid = video.videoId;
+    if (originalTitleCache[vid]) {
+      video.title = originalTitleCache[vid];
+      return originalTitleCache[vid];
+    }
+    if (titleFixInFlight.has(vid)) return titleFixInFlight.get(vid);
+
+    const task = (async () => {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const res = await fetch(
+          `https://noembed.com/embed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${vid}`)}`,
+          { signal: ctrl.signal }
+        );
+        clearTimeout(timer);
+        if (res.ok) {
+          const d = await res.json();
+          const orig = String(d?.title || "").trim();
+          if (orig && /[가-힣]/.test(orig)) {
+            originalTitleCache[vid] = orig;
+            saveOriginalTitleCache();
+            video.title = orig;
+            return orig;
+          }
+          // 순수 해외 영어 영상이면 한국어 자동 번역
+          if (orig && looksMostlyEnglish(orig)) {
+            const ko = await translateToKoreanIfNeeded(orig);
+            if (ko) {
+              originalTitleCache[vid] = ko;
+              saveOriginalTitleCache();
+              video.title = ko;
+              return ko;
+            }
+          }
+        }
+      } catch {}
+      // noembed 실패 시 번역 폴백
+      const koFallback = await translateToKoreanIfNeeded(video.title);
+      if (koFallback) {
+        originalTitleCache[vid] = koFallback;
+        saveOriginalTitleCache();
+        video.title = koFallback;
+        return koFallback;
+      }
+      return null;
+    })().finally(() => titleFixInFlight.delete(vid));
+
+    titleFixInFlight.set(vid, task);
+    return task;
+  }
+
   async function translateToKoreanIfNeeded(text) {
     if (state.settings.audioLanguage === "ENGLISH") return null;
     if (!looksMostlyEnglish(text)) return null;
@@ -1219,7 +1286,17 @@
         </div>
       </div>
     `;
-    card.querySelector(".card-title").textContent = video.title;
+    const titleEl = card.querySelector(".card-title");
+    const cachedKo = video.videoId ? originalTitleCache[video.videoId] : null;
+    if (cachedKo && state.settings.audioLanguage !== "ENGLISH") {
+      video.title = cachedKo;
+    }
+    titleEl.textContent = video.title;
+    if (state.settings.audioLanguage !== "ENGLISH" && looksMostlyEnglish(video.title)) {
+      resolveKoreanTitle(video).then((ko) => {
+        if (ko && titleEl.isConnected) titleEl.textContent = ko;
+      });
+    }
     card.querySelector(".card-channel").textContent = video.channelName;
     card.querySelector(".card-meta").textContent = meta;
     bindWarmUp(card, video);
@@ -1248,7 +1325,17 @@
         <div class="related-meta"></div>
       </div>
     `;
-    card.querySelector(".related-title").textContent = video.title;
+    const titleEl = card.querySelector(".related-title");
+    const cachedKo = video.videoId ? originalTitleCache[video.videoId] : null;
+    if (cachedKo && state.settings.audioLanguage !== "ENGLISH") {
+      video.title = cachedKo;
+    }
+    titleEl.textContent = video.title;
+    if (state.settings.audioLanguage !== "ENGLISH" && looksMostlyEnglish(video.title)) {
+      resolveKoreanTitle(video).then((ko) => {
+        if (ko && titleEl.isConnected) titleEl.textContent = ko;
+      });
+    }
     card.querySelector(".related-channel").textContent = video.channelName;
     card.querySelector(".related-meta").textContent = meta;
     bindWarmUp(card, video);
@@ -2037,6 +2124,15 @@
 
     el.watchTitle.textContent = video.title;
     el.watchChannel.textContent = video.channelName;
+    if (state.settings.audioLanguage !== "ENGLISH" && looksMostlyEnglish(video.title)) {
+      resolveKoreanTitle(video).then((ko) => {
+        if (ko && state.selectedVideo?.videoId === video.videoId) {
+          el.watchTitle.textContent = ko;
+          el.miniTitle.textContent = ko;
+          updateMediaSession(video);
+        }
+      });
+    }
     setWatchChannelAvatar(video.channelAvatarUrl);
     el.watchMeta.textContent = buildMetaText(video.viewCountText, video.publishedTimeText, video.uploadDateText);
     el.watchDesc.textContent = "영상 내용 불러오는 중...";
@@ -2097,8 +2193,22 @@
     if (backendStream && (backendStream.muxedUrl || backendStream.audioUrl)) {
       state.selectedVideo._detail = { ...(state.selectedVideo._detail || {}), ...backendStream };
       if (backendStream.title) {
-        el.watchTitle.textContent = backendStream.title;
-        el.miniTitle.textContent = backendStream.title;
+        const bestTitle =
+          state.settings.audioLanguage !== "ENGLISH" &&
+          looksMostlyEnglish(backendStream.title) &&
+          !looksMostlyEnglish(video.title)
+            ? video.title
+            : backendStream.title;
+        el.watchTitle.textContent = bestTitle;
+        el.miniTitle.textContent = bestTitle;
+        if (state.settings.audioLanguage !== "ENGLISH" && looksMostlyEnglish(bestTitle)) {
+          resolveKoreanTitle({ ...video, title: bestTitle }).then((ko) => {
+            if (ko && token === state.videoToken) {
+              el.watchTitle.textContent = ko;
+              el.miniTitle.textContent = ko;
+            }
+          });
+        }
       }
       if (backendStream.channelName) {
         el.watchChannel.textContent = backendStream.channelName;
