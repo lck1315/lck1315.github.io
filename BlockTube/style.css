@@ -1,41 +1,68 @@
-/* BlockTube Web — YouTube Web 다크 테마 + 모바일 완벽 반응형 */
+/* BlockTube Web — Android 최신 라운드/필 디자인 시스템 + YouTube Web 2단 레이아웃 + 다크/화이트 듀얼 테마 */
 :root {
-  --bg: #0f0f0f;
-  --surface: #181818;
-  --elevated: #272727;
-  --hover: #3f3f3f;
-  --border: #2a2a2a;
-  --border-active: #4a4a4a;
+  --bg: #0f0f13;
+  --bg-glass: rgba(15, 15, 19, 0.94);
+  --surface: #1a1a21;
+  --elevated: #25252f;
+  --hover: #2e2e3a;
+  --border: #2b2b36;
+  --border-active: #444454;
+  --input-bg: #121218;
+  --dropdown-bg: #1d1d26;
+  --skeleton-a: #1a1a22;
+  --skeleton-b: #272734;
   --yt-red: #ff0000;
-  --primary: #ff5a1f;
-  --primary-container: #3d1a0c;
-  --text: #f1f1f1;
-  --text-sec: #aaaaaa;
-  --text-muted: #717171;
+  --primary: #ff6229;
+  --primary-container: #3a1c10;
+  --text: #f4f4f6;
+  --text-sec: #a6a6b2;
+  --text-muted: #727280;
   --success: #30d158;
+  --shadow: rgba(0, 0, 0, 0.55);
   --font-scale: 1;
   --header-h: 56px;
   --sidebar-w: 72px;
   --bottom-h: 52px;
 }
 
+/* Android LightBlockTubeColors 1:1 화이트 모드 */
+body[data-theme="LIGHT"] {
+  --bg: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.95);
+  --surface: #f4f5f8;
+  --elevated: #e9ecf2;
+  --hover: #dfe3ec;
+  --border: #dde1ea;
+  --border-active: #c0c6d4;
+  --input-bg: #ffffff;
+  --dropdown-bg: #ffffff;
+  --skeleton-a: #eef0f5;
+  --skeleton-b: #e2e6ef;
+  --primary-container: #ffeae2;
+  --text: #111216;
+  --text-sec: #555966;
+  --text-muted: #818694;
+  --shadow: rgba(17, 18, 22, 0.14);
+}
+
 body[data-accent="INDIGO"] {
-  --primary: #5c6bc0;
-  --primary-container: #1c2240;
+  --primary: #6b7ce0;
+  --primary-container: #1e2444;
+}
+body[data-theme="LIGHT"][data-accent="INDIGO"] {
+  --primary-container: #e8ecff;
 }
 
 body[data-accent="YOUTUBE_RED"] {
   --primary: #ff0033;
   --primary-container: #3d0f18;
 }
-
-body[data-font="LARGE"] {
-  --font-scale: 1.1;
+body[data-theme="LIGHT"][data-accent="YOUTUBE_RED"] {
+  --primary-container: #ffe5ea;
 }
 
-body[data-font="XLARGE"] {
-  --font-scale: 1.2;
-}
+body[data-font="LARGE"] { --font-scale: 1.1; }
+body[data-font="XLARGE"] { --font-scale: 1.2; }
 
 * {
   box-sizing: border-box;
@@ -57,6 +84,7 @@ html, body {
   overscroll-behavior: none;
   touch-action: pan-y;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 #app {
@@ -68,9 +96,7 @@ html, body {
   flex-direction: column;
 }
 
-.hidden {
-  display: none !important;
-}
+.hidden { display: none !important; }
 
 button {
   font-family: inherit;
@@ -95,7 +121,7 @@ button {
 .accent-label {
   color: var(--primary);
   font-size: calc(13px * var(--font-scale));
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .muted-label {
@@ -110,7 +136,7 @@ button {
 }
 
 /* =========================================================================
-   1. YouTube Web 상단 고정 헤더 (56px)
+   1. YouTube Web + Android 통합 상단 고정 헤더 (56px)
    ========================================================================= */
 .yt-header {
   position: sticky;
@@ -118,7 +144,8 @@ button {
   z-index: 50;
   height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 16px 0;
-  background: rgba(15, 15, 15, 0.96);
+  background: var(--bg-glass);
+  border-bottom: 1px solid var(--border);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   display: flex;
@@ -139,9 +166,9 @@ button {
   border: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   padding: 6px 4px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .yt-logo-badge {
@@ -164,7 +191,7 @@ button {
 
 .yt-brand-region {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-sec);
   align-self: flex-start;
   margin-top: 1px;
@@ -179,19 +206,14 @@ button {
 }
 
 @media (min-width: 769px) {
-  .yt-search-wrap {
-    display: block !important;
-  }
-  .mobile-only {
-    display: none !important;
-  }
+  .yt-search-wrap { display: block !important; }
+  .mobile-only { display: none !important; }
 }
 
 .yt-search-form {
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 0;
 }
 
 .yt-search-input-box {
@@ -201,8 +223,8 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #121212;
-  border: 1px solid #303030;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-right: none;
   border-radius: 40px 0 0 40px;
   padding: 0 12px 0 16px;
@@ -210,17 +232,14 @@ button {
 }
 
 .yt-search-input-box:focus-within {
-  border-color: #1c62b9;
+  border-color: var(--primary);
 }
 
 .yt-search-prefix-icon {
   color: var(--text-muted);
   display: none;
 }
-
-.yt-search-input-box:focus-within .yt-search-prefix-icon {
-  display: block;
-}
+.yt-search-input-box:focus-within .yt-search-prefix-icon { display: block; }
 
 .yt-search-input-box input {
   flex: 1;
@@ -229,12 +248,9 @@ button {
   border: none;
   outline: none;
   color: var(--text);
-  font-size: calc(15px * var(--font-scale));
+  font-size: calc(14.5px * var(--font-scale));
 }
-
-.yt-search-input-box input::placeholder {
-  color: var(--text-muted);
-}
+.yt-search-input-box input::placeholder { color: var(--text-muted); }
 
 .yt-search-clear {
   background: transparent;
@@ -254,10 +270,10 @@ button {
 }
 
 .yt-search-submit {
-  width: 60px;
+  width: 58px;
   height: 40px;
-  background: #222222;
-  border: 1px solid #303030;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 0 40px 40px 0;
   color: var(--text);
   display: inline-flex;
@@ -266,9 +282,7 @@ button {
   flex-shrink: 0;
   transition: background-color 0.15s ease;
 }
-.yt-search-submit:hover {
-  background: var(--elevated);
-}
+.yt-search-submit:hover { background: var(--elevated); }
 
 .search-suggestions {
   position: absolute;
@@ -276,10 +290,10 @@ button {
   left: 0;
   right: 0;
   z-index: 90;
-  background: #212121;
-  border: 1px solid #333333;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  background: var(--dropdown-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 10px 28px var(--shadow);
   overflow: hidden;
   padding: 6px 0;
 }
@@ -291,15 +305,13 @@ button {
   border: none;
   color: var(--text);
   padding: 9px 16px;
-  font-size: calc(14px * var(--font-scale));
+  font-size: calc(13.5px * var(--font-scale));
   font-weight: 500;
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.suggestion-item:hover {
-  background: #383838;
-}
+.suggestion-item:hover { background: var(--elevated); }
 
 .yt-header-right {
   display: flex;
@@ -308,30 +320,48 @@ button {
   flex-shrink: 0;
 }
 
+.yt-theme-pill {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.yt-theme-pill:hover {
+  background: var(--elevated);
+  border-color: var(--border-active);
+}
+
 .yt-icon-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: transparent;
-  border: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
   color: var(--text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .yt-icon-btn:hover {
   background: var(--elevated);
+  border-color: var(--border-active);
 }
 .yt-icon-btn.active {
-  background: var(--elevated);
-  color: var(--primary);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
 }
 
 .adblock-pill {
   background: rgba(48, 209, 88, 0.12);
-  border: 1px solid rgba(48, 209, 88, 0.35);
+  border: 1px solid rgba(48, 209, 88, 0.38);
   border-radius: 999px;
   padding: 3px 9px;
   font-size: 11px;
@@ -346,13 +376,13 @@ button {
   border-radius: 999px;
   color: var(--text);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 3px 8px;
   white-space: nowrap;
 }
 
 /* =========================================================================
-   2. YouTube Web 앱 바디 & 좌측 미니 사이드바 (데스크톱)
+   2. 데스크톱 좌측 미니 사이드바 + 메인 컬럼
    ========================================================================= */
 .yt-app-body {
   flex: 1;
@@ -361,58 +391,54 @@ button {
   min-width: 0;
 }
 
-.yt-sidebar {
-  display: none;
-}
+.yt-sidebar { display: none; }
 
 @media (min-width: 960px) {
   .yt-sidebar {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     width: var(--sidebar-w);
     flex-shrink: 0;
     position: sticky;
     top: var(--header-h);
     height: calc(100vh - var(--header-h));
-    padding: 8px 4px;
+    padding: 10px 4px;
     background: var(--bg);
+    border-right: 1px solid var(--border);
     z-index: 30;
   }
 
   .yt-side-item {
-    width: 64px;
-    padding: 14px 4px;
-    border-radius: 10px;
+    width: 62px;
+    padding: 12px 4px;
+    border-radius: 12px;
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
     color: var(--text-sec);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     font-size: 10.5px;
-    font-weight: 500;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    font-weight: 600;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
   .yt-side-item:hover {
-    background: var(--elevated);
+    background: var(--surface);
     color: var(--text);
   }
   .yt-side-item.active {
-    background: var(--elevated);
+    background: var(--primary-container);
+    border-color: var(--primary);
     color: var(--text);
     font-weight: 700;
   }
-  .yt-side-item.active svg {
-    color: var(--primary);
-  }
+  .yt-side-item.active svg { color: var(--primary); }
 
-  .persistent-bottom-bar {
-    display: none !important;
-  }
+  .persistent-bottom-bar { display: none !important; }
 }
 
 .yt-main-col {
@@ -423,19 +449,51 @@ button {
 }
 
 /* =========================================================================
-   3. YouTube Web 카테고리 칩 바 & 서브 스트립
+   3. Android TopicFeedBar: 왼쪽 고정 ⭐ 즐겨찾기 알약 + 둥근 주제 알약 칩
    ========================================================================= */
 .topic-bar {
   position: sticky;
   top: calc(var(--header-h) + env(safe-area-inset-top, 0px));
   z-index: 35;
-  background: rgba(15, 15, 15, 0.96);
+  background: var(--bg-glass);
+  border-bottom: 1px solid var(--border);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  padding: 10px 16px;
+  padding: 9px 16px;
   display: flex;
   align-items: center;
+  gap: 8px;
   width: 100%;
+}
+
+.fav-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--primary-container);
+  color: var(--text);
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.fav-pill-btn .fav-star {
+  color: #ffb800;
+  font-size: 13px;
+  line-height: 1;
+}
+.fav-pill-btn:hover,
+.fav-pill-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+.fav-pill-btn.active .fav-star,
+.fav-pill-btn:hover .fav-star {
+  color: #ffffff;
 }
 
 .topic-scroll {
@@ -443,103 +501,107 @@ button {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
 .topic-scroll::-webkit-scrollbar { display: none; }
 
+/* Android TopicPill 1:1 완전 둥근 알약 칩 */
 .topic-pill {
-  background: var(--elevated);
-  color: var(--text);
-  border: none;
-  border-radius: 8px;
-  padding: 7px 13px;
-  font-size: calc(13px * var(--font-scale));
+  background: var(--surface);
+  color: var(--text-sec);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: calc(12.5px * var(--font-scale));
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 .topic-pill:hover {
-  background: var(--hover);
+  background: var(--elevated);
+  border-color: var(--border-active);
+  color: var(--text);
 }
 .topic-pill.active {
-  background: #f1f1f1;
-  color: #0f0f0f;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .sub-strip {
-  background: var(--bg);
-  padding: 6px 16px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 16px;
 }
 
 .context-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border);
   padding: 8px 16px;
 }
 
 .flat-chip-btn {
   background: var(--elevated);
-  color: var(--text);
-  border: 1px solid transparent;
-  border-radius: 18px;
-  padding: 6px 12px;
-  font-size: calc(12.5px * var(--font-scale));
+  color: var(--text-sec);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 11px;
+  font-size: calc(12px * var(--font-scale));
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .flat-chip-btn:hover {
   background: var(--hover);
+  border-color: var(--border-active);
+  color: var(--text);
 }
 .flat-chip-btn.active {
   background: var(--primary-container);
   border-color: var(--primary);
   color: var(--primary);
+  font-weight: 700;
 }
 
 .flat-accent-btn {
   background: var(--primary);
-  color: #fff;
+  color: #ffffff;
   border: none;
-  border-radius: 18px;
+  border-radius: 999px;
   padding: 7px 14px;
-  font-size: calc(13px * var(--font-scale));
-  font-weight: 600;
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .flat-link-btn {
   background: var(--elevated);
-  border: none;
-  border-radius: 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   padding: 5px 12px;
   color: var(--text);
   font-size: calc(12px * var(--font-scale));
   font-weight: 600;
 }
-.flat-link-btn:hover {
-  background: var(--hover);
-}
+.flat-link-btn:hover { background: var(--hover); }
 
 .flat-input {
   flex: 1;
   min-width: 0;
-  background: #121212;
+  background: var(--input-bg);
   color: var(--text);
-  border: 1px solid #303030;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   padding: 7px 10px;
   font-size: calc(13px * var(--font-scale));
   outline: none;
 }
-.flat-input:focus {
-  border-color: var(--primary);
-}
+.flat-input:focus { border-color: var(--primary); }
 
 /* =========================================================================
    4. 당겨서 새로고침 (Pull-to-Refresh)
@@ -556,8 +618,8 @@ button {
   font-weight: 700;
   color: var(--text-sec);
   background: var(--surface);
-  border-radius: 10px;
-  margin-bottom: 4px;
+  border-radius: 12px;
+  margin-bottom: 6px;
   transition: height 0.18s ease, opacity 0.18s ease, color 0.15s ease;
   user-select: none;
 }
@@ -568,20 +630,13 @@ button {
   opacity: 1 !important;
   color: var(--primary);
 }
-.ptr-icon {
-  display: inline-block;
-  font-size: 15px;
-  transition: transform 0.15s ease;
-}
+.ptr-icon { display: inline-block; font-size: 15px; transition: transform 0.15s ease; }
 .ptr-indicator.ready .ptr-icon { transform: rotate(180deg); }
 .ptr-indicator.refreshing .ptr-icon { animation: ptr-spin 0.8s linear infinite; }
-@keyframes ptr-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
+@keyframes ptr-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 /* =========================================================================
-   5. 메인 피드 그리드 (YouTube Web 보더리스 둥근 썸네일 카드)
+   5. 메인 피드 그리드 (Android YouTubeGridCard 14px 라운드 카드)
    ========================================================================= */
 .main-content {
   flex: 1;
@@ -589,15 +644,12 @@ button {
   min-height: 75vh;
   padding-bottom: calc(var(--bottom-h) + 24px + env(safe-area-inset-bottom, 0px));
 }
-
 @media (min-width: 960px) {
-  .main-content {
-    padding-bottom: 40px;
-  }
+  .main-content { padding-bottom: 40px; }
 }
 
 .feed-view {
-  padding: 12px 20px 24px;
+  padding: 14px 20px 24px;
   max-width: 1840px;
   margin: 0 auto;
 }
@@ -612,32 +664,32 @@ button {
 
 .feed-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 28px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
 }
 
+/* Android YouTubeGridCard 1:1 14px 라운드 + 미묘한 보더 + 포커스/호버 포인트 링 */
 .video-card {
-  background: transparent;
-  border: none;
-  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  transition: transform 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.video-card:hover {
+  background: var(--elevated);
+  border-color: var(--primary);
 }
 
 .thumb-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #1c1c1c;
-  border-radius: 12px;
+  background: #000;
   overflow: hidden;
-  transition: border-radius 0.18s ease;
-}
-
-.video-card:hover .thumb-wrap {
-  border-radius: 4px;
 }
 
 .thumb-wrap img {
@@ -649,55 +701,54 @@ button {
 
 .duration-badge {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  background: rgba(0, 0, 0, 0.82);
+  right: 7px;
+  bottom: 7px;
+  background: rgba(0, 0, 0, 0.80);
   color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   padding: 2px 6px;
-  border-radius: 4px;
-  letter-spacing: 0.2px;
+  border-radius: 6px;
 }
 
-/* 썸네일 하단 시청 진행률 바 (유튜브 웹 이어보기 표시) */
 .thumb-progress-track {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   height: 3.5px;
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.25);
 }
 .thumb-progress-fill {
   height: 100%;
-  background: var(--yt-red);
+  background: var(--primary);
 }
 
 .card-body {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px 4px 2px;
+  gap: 10px;
+  padding: 10px 11px 11px;
 }
 
 .channel-avatar {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: #2b2b2b;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
+  background: rgba(230, 33, 23, 0.16);
+  border: 1px solid rgba(255, 61, 50, 0.65);
+  color: #ff0000;
+  font-size: 11px;
+  font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
 .channel-avatar-lg {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
 }
 .channel-avatar img {
   width: 100%;
@@ -711,13 +762,13 @@ button {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .card-title {
-  font-size: calc(14.5px * var(--font-scale));
+  font-size: calc(13.5px * var(--font-scale));
   font-weight: 600;
-  line-height: 1.38;
+  line-height: 1.36;
   color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -731,8 +782,22 @@ button {
   gap: 5px;
 }
 
+/* Android YouTubeGridCard 빨간 유튜브 심볼 배지 */
+.yt-symbol {
+  width: 13px;
+  height: 9px;
+  border-radius: 2.5px;
+  background: var(--yt-red);
+  color: #ffffff;
+  font-size: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .card-channel {
-  font-size: calc(12.5px * var(--font-scale));
+  font-size: calc(12px * var(--font-scale));
   color: var(--text-sec);
   white-space: nowrap;
   overflow: hidden;
@@ -740,8 +805,8 @@ button {
 }
 
 .card-meta {
-  font-size: calc(12px * var(--font-scale));
-  color: var(--text-sec);
+  font-size: calc(11.5px * var(--font-scale));
+  color: var(--text-muted);
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 1;
@@ -750,49 +815,27 @@ button {
   word-break: keep-all;
 }
 
-/* 스켈레톤 로딩 카드 (YouTube Web 쉬머) */
+/* 스켈레톤 로딩 카드 */
 .skeleton-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 12px;
   pointer-events: none;
 }
 .skeleton-box {
-  background: linear-gradient(90deg, #1d1d1d 25%, #2a2a2a 50%, #1d1d1d 75%);
+  background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%);
   background-size: 200% 100%;
   animation: yt-shimmer 1.35s infinite linear;
 }
-.skeleton-thumb {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 12px;
-}
-.skeleton-row {
-  display: flex;
-  gap: 12px;
-  padding: 0 4px;
-}
-.skeleton-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.skeleton-lines {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 2px;
-}
-.skeleton-line {
-  height: 13px;
-  border-radius: 4px;
-}
-.skeleton-line.short {
-  width: 62%;
-  height: 11px;
-}
+.skeleton-thumb { width: 100%; aspect-ratio: 16 / 9; }
+.skeleton-row { display: flex; gap: 10px; padding: 10px 11px 12px; }
+.skeleton-avatar { width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; }
+.skeleton-lines { flex: 1; display: flex; flex-direction: column; gap: 7px; padding-top: 2px; }
+.skeleton-line { height: 12px; border-radius: 4px; }
+.skeleton-line.short { width: 62%; height: 10px; }
 @keyframes yt-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -808,36 +851,34 @@ button {
 }
 
 /* =========================================================================
-   6. YouTube Web 2단 시청 화면 (Watch View)
+   6. YouTube Web 2단 시청 화면 + Android 카드 디테일
    ========================================================================= */
 .watch-view {
   width: 100%;
   max-width: 1680px;
   margin: 0 auto;
-  padding: 16px 24px 36px;
+  padding: 16px 22px 36px;
 }
 
 .watch-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 390px;
-  gap: 24px;
+  gap: 22px;
   align-items: start;
 }
 
-.watch-primary {
-  min-width: 0;
-}
-
+.watch-primary { min-width: 0; }
 .watch-secondary {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .watch-player-wrap {
   background: #000;
-  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
   overflow: hidden;
 }
 
@@ -872,28 +913,26 @@ button {
   width: min(300px, 72%);
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border);
 }
 
 .audio-only-text {
   color: var(--primary);
-  font-weight: 600;
+  font-weight: 700;
   font-size: calc(13px * var(--font-scale));
 }
 
-.native-audio {
-  width: min(460px, 92%);
-}
+.native-audio { width: min(460px, 92%); }
 
 .player-loading {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
+  background: rgba(0, 0, 0, 0.80);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text);
+  color: #ffffff;
   font-weight: 600;
   font-size: calc(14px * var(--font-scale));
 }
@@ -926,7 +965,7 @@ button {
 }
 
 .watch-title {
-  font-size: calc(20px * var(--font-scale));
+  font-size: calc(19px * var(--font-scale));
   font-weight: 700;
   line-height: 1.35;
   color: var(--text);
@@ -943,30 +982,17 @@ button {
 .channel-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   cursor: pointer;
-  padding: 4px 8px 4px 0;
-  border-radius: 10px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 12px;
+  transition: background-color 0.15s ease;
 }
-.channel-bar:hover .channel-bar-name {
-  color: #ffffff;
-}
+.channel-bar:hover { background: var(--surface); }
 
-.channel-bar-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.channel-bar-name {
-  font-size: calc(15px * var(--font-scale));
-  font-weight: 700;
-  color: var(--text);
-}
-
-.channel-bar-sub {
-  font-size: 12px;
-  color: var(--text-sec);
-}
+.channel-bar-info { display: flex; flex-direction: column; }
+.channel-bar-name { font-size: calc(14.5px * var(--font-scale)); font-weight: 700; color: var(--text); }
+.channel-bar-sub { font-size: 11.5px; color: var(--text-muted); }
 
 .watch-action-chips {
   display: flex;
@@ -975,29 +1001,32 @@ button {
 }
 
 .yt-pill-btn {
-  background: var(--elevated);
+  background: var(--surface);
   color: var(--text);
-  border: none;
-  border-radius: 20px;
-  padding: 8px 16px;
-  font-size: calc(13px * var(--font-scale));
-  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 15px;
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .yt-pill-btn:hover {
-  background: var(--hover);
+  background: var(--elevated);
+  border-color: var(--border-active);
 }
 .yt-pill-btn.active {
   background: var(--primary-container);
+  border-color: var(--primary);
   color: var(--primary);
 }
 
 .desc-card {
-  background: var(--elevated);
-  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
   padding: 12px 14px;
   cursor: pointer;
   display: flex;
@@ -1005,9 +1034,7 @@ button {
   gap: 6px;
   transition: background-color 0.15s ease;
 }
-.desc-card:hover {
-  background: #303030;
-}
+.desc-card:hover { background: var(--elevated); }
 
 .desc-card-top {
   display: flex;
@@ -1017,22 +1044,22 @@ button {
 }
 
 .desc-meta-line {
-  font-size: calc(13.5px * var(--font-scale));
+  font-size: calc(13px * var(--font-scale));
   font-weight: 700;
-  color: var(--text);
+  color: var(--primary);
 }
 
 .desc-more-btn {
-  font-size: calc(12.5px * var(--font-scale));
+  font-size: calc(12px * var(--font-scale));
   font-weight: 700;
-  color: var(--text);
+  color: var(--text-sec);
   flex-shrink: 0;
 }
 
 .watch-desc {
   font-family: inherit;
-  font-size: calc(13.5px * var(--font-scale));
-  color: #e0e0e0;
+  font-size: calc(13px * var(--font-scale));
+  color: var(--text-sec);
   white-space: pre-wrap;
   word-break: break-word;
   line-height: 1.5;
@@ -1044,7 +1071,7 @@ button {
   overflow: hidden;
 }
 
-/* 우측 다음 동영상 가로형 컴팩트 리스트 (YouTube Web 스타일) */
+/* 우측 다음 동영상 가로형 컴팩트 리스트 */
 .section-heading-row {
   display: flex;
   align-items: center;
@@ -1053,36 +1080,39 @@ button {
 }
 
 .section-heading {
-  color: var(--text);
-  font-size: calc(15px * var(--font-scale));
+  color: var(--primary);
+  font-size: calc(14px * var(--font-scale));
   font-weight: 700;
 }
 
 .related-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .related-card {
   display: flex;
   gap: 10px;
   cursor: pointer;
-  border-radius: 8px;
-  padding: 4px;
-  transition: background-color 0.15s ease;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .related-card:hover {
-  background: var(--surface);
+  background: var(--elevated);
+  border-color: var(--primary);
 }
 
 .related-thumb-wrap {
   position: relative;
-  width: 168px;
+  width: 156px;
   aspect-ratio: 16 / 9;
   border-radius: 8px;
   overflow: hidden;
-  background: #1c1c1c;
+  background: #000;
   flex-shrink: 0;
 }
 .related-thumb-wrap img {
@@ -1097,12 +1127,12 @@ button {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   padding-top: 2px;
 }
 
 .related-title {
-  font-size: calc(13.5px * var(--font-scale));
+  font-size: calc(13px * var(--font-scale));
   font-weight: 600;
   line-height: 1.32;
   color: var(--text);
@@ -1113,14 +1143,6 @@ button {
 }
 
 .related-channel {
-  font-size: calc(12px * var(--font-scale));
-  color: var(--text-sec);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.related-meta {
   font-size: calc(11.5px * var(--font-scale));
   color: var(--text-sec);
   white-space: nowrap;
@@ -1128,58 +1150,61 @@ button {
   text-overflow: ellipsis;
 }
 
+.related-meta {
+  font-size: calc(11px * var(--font-scale));
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* =========================================================================
-   7. 미니 플레이어 바 (데스크톱 플로팅 / 모바일 하단 도킹)
+   7. 미니 플레이어 바 (Android MiniPlayerBar 10px 라운드 썸네일 + 2px 진행 바)
    ========================================================================= */
 .mini-bar {
   position: fixed;
   right: 20px;
   bottom: 20px;
-  width: 390px;
+  width: 396px;
   max-width: calc(100vw - 24px);
   z-index: 46;
-  background: #212121;
-  border: 1px solid #353535;
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px var(--shadow);
   overflow: hidden;
 }
 
 .mini-progress-track {
   width: 100%;
-  height: 3px;
-  background: #3a3a3a;
+  height: 2.5px;
+  background: var(--border);
 }
 
 .mini-progress-fill {
   height: 100%;
   width: 0%;
-  background: var(--yt-red);
+  background: var(--primary);
 }
 
 .mini-bar-inner {
   height: 62px;
-  padding: 6px 10px;
+  padding: 5px 8px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .mini-thumb {
-  width: 88px;
-  height: 50px;
+  width: 92px;
+  height: 52px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 10px;
   background: #000;
   flex-shrink: 0;
 }
 
-.mini-info {
-  flex: 1;
-  min-width: 0;
-  cursor: pointer;
-}
-
+.mini-info { flex: 1; min-width: 0; cursor: pointer; }
 .mini-title {
   font-size: calc(13px * var(--font-scale));
   font-weight: 600;
@@ -1187,9 +1212,8 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .mini-channel {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-sec);
   white-space: nowrap;
   overflow: hidden;
@@ -1197,7 +1221,7 @@ button {
 }
 
 /* =========================================================================
-   8. 모바일 하단 고정 바 (흔들림 0%)
+   8. 모바일 하단 고정 바 (Android PersistentBottomBar 10px 라운드 버튼)
    ========================================================================= */
 .persistent-bottom-bar {
   position: fixed;
@@ -1205,44 +1229,44 @@ button {
   right: 0;
   bottom: 0;
   z-index: 48;
-  background: rgba(15, 15, 15, 0.98);
+  background: var(--surface);
   border-top: 1px solid var(--border);
   padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
   height: calc(var(--bottom-h) + env(safe-area-inset-bottom, 0px));
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  gap: 5px;
   contain: layout paint;
 }
 
 .bot-item {
-  background: transparent;
+  background: var(--bg);
   color: var(--text-sec);
-  border: none;
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   height: 42px;
   padding: 2px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
-  transition: color 0.12s ease, background-color 0.12s ease;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .bot-item.active {
+  background: var(--elevated);
+  border-color: var(--primary);
   color: var(--text);
 }
 
-.bot-item.active svg {
-  color: var(--primary);
-}
+.bot-item.active svg { color: var(--primary); }
 
 /* =========================================================================
-   9. OSD & 모달 시트
+   9. OSD & Android 18px 라운드 SettingsSheet
    ========================================================================= */
 .osd-badge {
   position: fixed;
@@ -1250,14 +1274,14 @@ button {
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
-  background: rgba(24, 24, 24, 0.95);
+  background: var(--surface);
   color: var(--text);
-  border: 1px solid #3d3d3d;
+  border: 1px solid var(--primary);
   border-radius: 999px;
   padding: 7px 16px;
   font-size: calc(12.5px * var(--font-scale));
-  font-weight: 600;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  font-weight: 700;
+  box-shadow: 0 8px 24px var(--shadow);
   pointer-events: none;
   max-width: calc(100vw - 24px);
   text-align: center;
@@ -1267,7 +1291,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 80;
-  background: rgba(0, 0, 0, 0.78);
+  background: rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -1275,56 +1299,53 @@ button {
   padding: 12px;
 }
 
+/* Android SettingsSheet.kt 18px 라운드 시트 */
 .settings-sheet {
-  width: min(600px, 100%);
+  width: min(610px, 100%);
   max-height: 88vh;
-  background: #1c1c1c;
-  border: 1px solid #333333;
-  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  box-shadow: 0 18px 42px var(--shadow);
 }
 
 .sheet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.sheet-brand {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
-.sheet-title {
-  font-weight: 700;
-  font-size: calc(14px * var(--font-scale));
-}
+.sheet-brand { display: flex; align-items: center; gap: 8px; }
+.sheet-title { font-weight: 700; font-size: calc(14px * var(--font-scale)); }
 
 .sheet-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  background: #121212;
-  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   padding: 4px;
 }
 
 .sheet-tab {
   background: transparent;
   border: none;
-  border-radius: 7px;
+  border-radius: 9px;
   color: var(--text-sec);
   padding: 7px 4px;
   font-size: calc(12.5px * var(--font-scale));
   font-weight: 600;
 }
 .sheet-tab.active {
-  background: #f1f1f1;
-  color: #0f0f0f;
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .sheet-body {
@@ -1335,9 +1356,9 @@ button {
 }
 
 .setting-box {
-  background: #141414;
-  border: 1px solid #282828;
-  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   padding: 11px 12px;
   display: flex;
   flex-direction: column;
@@ -1351,54 +1372,34 @@ button {
   gap: 8px;
 }
 
-.setting-title {
-  font-weight: 600;
-  font-size: calc(13.5px * var(--font-scale));
-}
+.setting-title { font-weight: 600; font-size: calc(13.5px * var(--font-scale)); }
+.setting-sub { font-size: calc(11.5px * var(--font-scale)); color: var(--text-sec); }
 
-.setting-sub {
-  font-size: calc(11.5px * var(--font-scale));
-  color: var(--text-sec);
-}
-
-.chip-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.topic-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-}
+.chip-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.topic-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 
 .picker-sheet {
-  width: min(380px, 100%);
+  width: min(390px, 100%);
   max-height: 75vh;
-  background: #1c1c1c;
-  border: 1px solid #333333;
-  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  box-shadow: 0 18px 42px var(--shadow);
 }
 
-.picker-list {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+.picker-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 
 .picker-item {
   width: 100%;
   text-align: left;
-  background: #141414;
+  background: var(--bg);
   color: var(--text-sec);
-  border: 1px solid #2a2a2a;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   padding: 10px 12px;
   font-size: calc(13.5px * var(--font-scale));
   font-weight: 600;
@@ -1406,43 +1407,29 @@ button {
   align-items: center;
   justify-content: space-between;
 }
-.picker-item:hover {
-  background: var(--elevated);
-  color: var(--text);
-}
+.picker-item:hover { background: var(--elevated); color: var(--text); }
 .picker-item.active {
   background: var(--primary-container);
   border-color: var(--primary);
   color: var(--text);
+  font-weight: 700;
 }
 
-/* HTML5 비디오 자막 가독성 스타일 */
 video::cue {
-  background-color: rgba(15, 15, 15, 0.84);
-  color: #f1f1f1;
+  background-color: rgba(15, 15, 19, 0.86);
+  color: #f4f4f6;
   font-family: "Roboto", "Apple SD Gothic Neo", sans-serif;
 }
 
 /* =========================================================================
-   10. 태블릿 / 모바일 반응형 브레이크포인트
+   10. 태블릿 / 모바일 반응형
    ========================================================================= */
 @media (max-width: 1080px) {
-  .watch-view {
-    padding: 0 0 24px;
-  }
-  .watch-layout {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .watch-player-wrap {
-    border-radius: 0;
-  }
-  .watch-meta-section {
-    padding: 12px 14px 0;
-  }
-  .watch-secondary {
-    padding: 0 14px;
-  }
+  .watch-view { padding: 0 0 24px; }
+  .watch-layout { grid-template-columns: 1fr; gap: 16px; }
+  .watch-player-wrap { border-radius: 0; border-left: none; border-right: none; }
+  .watch-meta-section { padding: 12px 14px 0; }
+  .watch-secondary { padding: 0 14px; }
 }
 
 @media (max-width: 959px) {
@@ -1459,9 +1446,7 @@ video::cue {
 }
 
 @media (max-width: 768px) {
-  .yt-header {
-    padding: env(safe-area-inset-top, 0px) 10px 0;
-  }
+  .yt-header { padding: env(safe-area-inset-top, 0px) 10px 0; }
   .yt-search-wrap {
     position: fixed;
     top: env(safe-area-inset-top, 0px);
@@ -1475,52 +1460,20 @@ video::cue {
     display: flex;
     align-items: center;
   }
-  .yt-search-form {
-    gap: 6px;
-  }
-  .yt-search-input-box {
-    height: 38px;
-  }
-  .yt-search-submit {
-    width: 48px;
-    height: 38px;
-  }
-  .topic-bar {
-    padding: 8px 10px;
-  }
-  .feed-view {
-    padding: 8px 10px 16px;
-  }
-  .feed-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 10px;
-  }
-  .card-body {
-    gap: 8px;
-    padding: 8px 2px 2px;
-  }
-  .channel-avatar {
-    width: 28px;
-    height: 28px;
-    font-size: 10px;
-  }
-  .related-thumb-wrap {
-    width: 146px;
-  }
+  .yt-search-form { gap: 6px; }
+  .yt-search-input-box { height: 38px; }
+  .yt-search-submit { width: 48px; height: 38px; }
+  .topic-bar { padding: 8px 10px; }
+  .feed-view { padding: 10px 10px 16px; }
+  .feed-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .card-body { gap: 7px; padding: 8px 8px 9px; }
+  .channel-avatar { width: 26px; height: 26px; font-size: 10px; }
+  .related-thumb-wrap { width: 142px; }
 }
 
 @media (max-width: 480px) {
-  .feed-grid {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-  .thumb-wrap {
-    border-radius: 10px;
-  }
-  .watch-title {
-    font-size: calc(17px * var(--font-scale));
-  }
-  .adblock-pill {
-    display: none;
-  }
+  .feed-grid { grid-template-columns: 1fr; gap: 12px; }
+  .watch-title { font-size: calc(17px * var(--font-scale)); }
+  .adblock-pill { display: none; }
+  .yt-theme-pill { padding: 5px 9px; font-size: 11px; }
 }

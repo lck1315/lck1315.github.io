@@ -6,14 +6,14 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <title>BlockTube</title>
-  <meta name="theme-color" content="#0f0f0f" />
-  <meta name="description" content="BlockTube — 광고 없는 유튜브 웹 스타일 스트리밍 플레이어" />
+  <meta name="theme-color" content="#0f0f13" />
+  <meta name="description" content="BlockTube — 안드로이드 & 유튜브 웹 스타일 무광고 스트리밍 플레이어" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
   <link rel="apple-touch-icon" href="./icon.png" />
-  <link rel="stylesheet" href="./style.css?v=20261231_2" />
+  <link rel="stylesheet" href="./style.css?v=20270101_1" />
 </head>
-<body data-accent="SIGNAL_ORANGE" data-font="NORMAL">
+<body data-accent="SIGNAL_ORANGE" data-font="NORMAL" data-theme="DARK">
   <div id="app">
     <!-- 1. YouTube Web 스타일 상단 고정 헤더 -->
     <header id="yt-header" class="yt-header">
@@ -54,6 +54,7 @@
         <button id="btn-search-toggle" class="yt-icon-btn mobile-only" title="검색 (/)" aria-label="검색 열기">
           <svg class="svg-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         </button>
+        <button id="btn-theme-toggle" class="yt-theme-pill" title="다크 / 화이트 테마 전환" aria-label="테마 전환">🌙 다크</button>
         <button id="btn-refresh" class="yt-icon-btn" title="새로고침" aria-label="피드 새로고침">
           <svg class="svg-18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
@@ -89,8 +90,12 @@
       </aside>
 
       <div class="yt-main-col">
-        <!-- 3. YouTube Web 카테고리 칩 바 -->
+        <!-- 3. Android TopicFeedBar 스타일: 왼쪽 고정 ⭐ 즐겨찾기 알약 + 주제 알약 바 -->
         <div id="topic-bar" class="topic-bar">
+          <button id="btn-top-fav" class="fav-pill-btn" title="즐겨찾기 보기">
+            <span class="fav-star">★</span>
+            <span id="top-fav-label">즐겨찾기</span>
+          </button>
           <nav id="topic-nav" class="topic-scroll" aria-label="주제 피드"></nav>
         </div>
 
@@ -255,7 +260,10 @@
             <span class="sheet-title">BLOCKTUBE // 설정</span>
             <span class="adblock-pill">🛡 무광고</span>
           </div>
-          <button id="btn-settings-close" class="flat-chip-btn">닫기 [Esc]</button>
+          <div class="ctrl-group">
+            <button id="btn-sheet-theme" class="flat-chip-btn">🌙 다크</button>
+            <button id="btn-settings-close" class="flat-chip-btn">닫기 [Esc]</button>
+          </div>
         </div>
 
         <div class="sheet-tabs">
@@ -286,6 +294,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261231_2"></script>
+  <script src="./app.js?v=20270101_1"></script>
 </body>
 </html>

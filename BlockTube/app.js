@@ -117,6 +117,7 @@
   const FEED_SUFFIXES = ["최신", "추천", "화제", "인기", "모음", "핵심", "하이라이트", "리뷰", "이슈"];
 
   const defaultSettings = {
+    themeMode: "DARK", // DARK | LIGHT
     accent: "SIGNAL_ORANGE",
     fontScale: "NORMAL",
     showTopicBar: true,
@@ -198,6 +199,10 @@
     adfreeStatusBadge: document.getElementById("adfree-status-badge"),
     sleepBadge: document.getElementById("sleep-badge"),
     btnSearchToggle: document.getElementById("btn-search-toggle"),
+    btnThemeToggle: document.getElementById("btn-theme-toggle"),
+    btnSheetTheme: document.getElementById("btn-sheet-theme"),
+    btnTopFav: document.getElementById("btn-top-fav"),
+    topFavLabel: document.getElementById("top-fav-label"),
     btnRefresh: document.getElementById("btn-refresh"),
     btnSettings: document.getElementById("btn-settings"),
     searchBar: document.getElementById("search-bar"),
@@ -282,9 +287,23 @@
   }
 
   function applyTheme() {
+    const mode = state.settings.themeMode === "LIGHT" ? "LIGHT" : "DARK";
+    document.body.dataset.theme = mode;
     document.body.dataset.accent = state.settings.accent || "SIGNAL_ORANGE";
     document.body.dataset.font = state.settings.fontScale || "NORMAL";
     el.topicBar.classList.toggle("hidden", !state.settings.showTopicBar);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", mode === "LIGHT" ? "#ffffff" : "#0f0f13");
+    const label = mode === "LIGHT" ? "☀️ 화이트" : "🌙 다크";
+    if (el.btnThemeToggle) el.btnThemeToggle.textContent = label;
+    if (el.btnSheetTheme) el.btnSheetTheme.textContent = label;
+  }
+
+  function toggleThemeMode() {
+    state.settings.themeMode = state.settings.themeMode === "LIGHT" ? "DARK" : "LIGHT";
+    saveSettings();
+    showOsd(state.settings.themeMode === "LIGHT" ? "☀️ 화이트 테마 적용" : "🌙 다크 테마 적용");
+    if (!el.settingsModal.classList.contains("hidden")) renderSettingsTab();
   }
 
   function saveSettings() {
@@ -899,13 +918,6 @@
       el.topicNav.appendChild(btn);
     }
 
-    const favBtn = document.createElement("button");
-    favBtn.className = "topic-pill";
-    favBtn.dataset.lib = "FAVORITES";
-    favBtn.textContent = "⭐ 즐겨찾기";
-    favBtn.addEventListener("click", () => openLibraryMode("FAVORITES"));
-    el.topicNav.appendChild(favBtn);
-
     const histBtn = document.createElement("button");
     histBtn.className = "topic-pill";
     histBtn.dataset.lib = "HISTORY";
@@ -930,6 +942,14 @@
     const isSettingsOpen = !el.settingsModal.classList.contains("hidden");
 
     el.topicBar.classList.toggle("hidden", isWatching || !state.settings.showTopicBar);
+
+    if (el.btnTopFav) {
+      el.btnTopFav.classList.toggle("active", state.libraryMode === "FAVORITES");
+    }
+    if (el.topFavLabel) {
+      const cnt = state.favorites.length;
+      el.topFavLabel.textContent = cnt > 0 ? `즐겨찾기 ${cnt}` : "즐겨찾기";
+    }
 
     el.topicNav.querySelectorAll("button").forEach((btn) => {
       if (btn.dataset.topic) {
@@ -1056,6 +1076,7 @@
         <div class="card-text-col">
           <div class="card-title"></div>
           <div class="channel-line">
+            <span class="yt-symbol">▶</span>
             <span class="card-channel"></span>
           </div>
           <div class="card-meta"></div>
@@ -2131,9 +2152,18 @@
       });
     } else if (tab === "controls") {
       el.settingsBody.innerHTML = `
+        <div class="setting-box"><div class="setting-title">화면 테마 (다크 / 화이트)</div><div class="setting-sub">안드로이드 BlockTube와 동일한 다크·화이트 듀얼 테마</div><div class="chip-group" id="st-theme"></div></div>
         <div class="setting-box"><div class="setting-title">포인트 컬러 테마</div><div class="chip-group" id="st-acc"></div></div>
         <div class="setting-box"><div class="setting-title accent-label">단축키 안내</div><div class="setting-sub">Space / K : 재생·일시정지 · J / L / ← / → : ±10초 · 0~9 : 구간 이동 · M : 음소거 · F : 전체화면 · / 또는 Cmd+K : 검색 · Esc : 닫기/미니</div></div>
       `;
+      const thg = document.getElementById("st-theme");
+      [["DARK", "🌙 다크"], ["LIGHT", "☀️ 화이트"]].forEach(([v, l]) => {
+        const b = document.createElement("button");
+        b.className = `flat-chip-btn ${(state.settings.themeMode || "DARK") === v ? "active" : ""}`;
+        b.textContent = l;
+        b.onclick = () => { state.settings.themeMode = v; saveSettings(); renderSettingsTab(); };
+        thg.appendChild(b);
+      });
       const ag = document.getElementById("st-acc");
       [["SIGNAL_ORANGE", "시그널 오렌지"], ["YOUTUBE_RED", "유튜브 레드"], ["INDIGO", "인디고"]].forEach(([v, l]) => {
         const b = document.createElement("button");
@@ -2171,6 +2201,9 @@
   // =========================================================================
 
   el.brandHome.addEventListener("click", () => { window.scrollTo(0, 0); loadTopicFeed("TRENDING"); });
+  el.btnTopFav?.addEventListener("click", () => { window.scrollTo(0, 0); openLibraryMode("FAVORITES"); });
+  el.btnThemeToggle?.addEventListener("click", toggleThemeMode);
+  el.btnSheetTheme?.addEventListener("click", toggleThemeMode);
   el.btnRefresh.addEventListener("click", refreshCurrentFeed);
   el.btnContextBack.addEventListener("click", () => { window.scrollTo(0, 0); loadTopicFeed("TRENDING"); });
   el.btnLoadMore.addEventListener("click", loadMoreFeed);
@@ -2283,6 +2316,7 @@
     }
     saveJson(STORAGE_KEYS.FAVORITES, state.favorites);
     updateFavButton();
+    updateBarsUI();
   });
 
   el.watchDescBox.addEventListener("click", () => {
